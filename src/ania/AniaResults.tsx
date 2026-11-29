@@ -522,7 +522,7 @@ export function AniaResults({
                         </span>
                       </div>
 
-                      {imageObj.fidelityAudit.issues && imageObj.fidelityAudit.issues.length > 0 && (
+                      {Array.isArray(imageObj.fidelityAudit.issues) && imageObj.fidelityAudit.issues.length > 0 && (
                         <p className="text-[10px] opacity-90 leading-tight">
                           {imageObj.fidelityAudit.issues.slice(0, 2).join(' • ')}
                         </p>

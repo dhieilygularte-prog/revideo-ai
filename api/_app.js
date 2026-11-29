@@ -2042,6 +2042,7 @@ Retorne estritamente um JSON estruturado:
       referenceFrameBase64,
       scenarioPhotoBase64,
       isAnaMariaMode = false,
+      isAniaFootwear = false,
       presentationMode,
       selectedMasterId,
       variationName = "Varia\xE7\xE3o 1",
@@ -2327,15 +2328,17 @@ ${cleanPrompt}`;
       if (modelReferenceBase64 && !isCloneMode && !isStoryboardGrid && !isAnaMariaGallery3Img && !isAnaMariaModel2Img) {
         baseImageFile = await toImageFile(modelReferenceBase64, "imagem_1_base");
         const swatchStr = productPhotoBase64 || productPhotosBase64[0];
+        const isAniaFootwearSwap = Boolean(!isAnaMariaMode && isAniaFootwear);
         let garmentSpec = "";
         if (swatchStr) {
-          const swatchCacheKey = `${productType || ""}:${fabricSpec.fabricSummaryLabel || ""}:${crypto3.createHash("sha256").update(swatchStr).digest("hex").slice(0, 20)}`;
+          const swatchCacheKey = `${isAniaFootwearSwap ? "footwear:" : ""}${productType || ""}:${fabricSpec.fabricSummaryLabel || ""}:${crypto3.createHash("sha256").update(swatchStr).digest("hex").slice(0, 20)}`;
           const cachedSwatchSpec = swatchDescriptionCache.get(swatchCacheKey);
           if (cachedSwatchSpec !== void 0) {
             garmentSpec = cachedSwatchSpec;
           } else {
             try {
               const optimizedSwatchUrl = await optimizeImageDataUriForVision(swatchStr, "low");
+              const swatchPrompt = isAniaFootwearSwap ? `Describe in English, in one concise dense paragraph, ONLY the footwear (${productType}) in this photo, ignoring any person, legs, floor or background: exact shoe category/silhouette, upper color(s) and material, sole/midsole/outsole color and shape, heel/platform height, straps/laces/eyelets/buckles, stitching, and any manufacturer mark or logo.` : `Describe in English, in one concise dense paragraph, ONLY the garment/product (${productType}) in this photo, ignoring any person, background or mannequin: exact main color of each piece, piping/trim colors, button count/color, fabric texture, neckline, sleeve/shorts length, and any manufacturer print or logo.${fabricSpec.hasInfo ? ` IMPORTANT USER-CONFIRMED FABRIC & DETAILS: ${fabricSpec.fabricSummaryLabel} (${fabricSpec.cleanedText.slice(0, 180)}).` : ""}`;
               const vis = await client.chat.completions.create({
                 model: "gpt-4o-mini",
                 max_tokens: 200,
@@ -2346,7 +2349,7 @@ ${cleanPrompt}`;
                       { type: "image_url", image_url: { url: optimizedSwatchUrl, detail: "low" } },
                       {
                         type: "text",
-                        text: `Describe in English, in one concise dense paragraph, ONLY the garment/product (${productType}) in this photo, ignoring any person, background or mannequin: exact main color of each piece, piping/trim colors, button count/color, fabric texture, neckline, sleeve/shorts length, and any manufacturer print or logo.${fabricSpec.hasInfo ? ` IMPORTANT USER-CONFIRMED FABRIC & DETAILS: ${fabricSpec.fabricSummaryLabel} (${fabricSpec.cleanedText.slice(0, 180)}).` : ""}`
+                        text: swatchPrompt
                       }
                     ]
                   }
@@ -2359,11 +2362,22 @@ ${cleanPrompt}`;
             }
           }
         }
-        const isDressGarment = Boolean(
-          productType && /\b(vestido|vestidos|dress|dresses|longo|midi|festa|chemise)\b/i.test(productType) || cleanPrompt && /\b(vestido|vestidos|dress|dresses|longo|midi|festa|chemise)\b/i.test(cleanPrompt)
-        );
-        const shoeEditInstruction = isDressGarment ? "Reproduza o comprimento EXATO da barra mostrado visualmente na foto de refer\xEAncia do produto (zero regra que alongue ou encurte o vestido). S\xF3 exiba cal\xE7ado harmonioso se o comprimento visual da refer\xEAncia deixar os p\xE9s \xE0 mostra." : "Substitua o cal\xE7ado da modelo por um cal\xE7ado harmonioso apenas se o comprimento visual da pe\xE7a na foto de refer\xEAncia deixar os p\xE9s vis\xEDveis (sem alongar nem encurtar nenhuma roupa).";
-        effectivePrompt = `Esta \xE9 uma EDI\xC7\xC3O LOCALIZADA da imagem enviada. A imagem enviada \xE9 a base absoluta e deve permanecer ID\xCANTICA: mesma mulher (rosto, cabelo, pele, corpo), mesma pose, mesmos bra\xE7os e m\xE3os, mesmo quarto/cen\xE1rio, mesma ilumina\xE7\xE3o, mesmo \xE2ngulo, mesmo enquadramento e mesma composi\xE7\xE3o. N\xC3O recrie a cena, N\xC3O gere outra pessoa, N\xC3O mude o fundo. Zero tatuagens.
+        if (isAniaFootwearSwap) {
+          effectivePrompt = `Esta \xE9 uma EDI\xC7\xC3O LOCALIZADA da imagem enviada. A imagem enviada \xE9 a base absoluta e deve permanecer ID\xCANTICA: mesma pessoa, mesmas pernas, mesma cal\xE7a/roupa complementar, mesma pose, mesma posi\xE7\xE3o dos p\xE9s, mesmo ch\xE3o/piso, mesmo quarto/cen\xE1rio, mesma ilumina\xE7\xE3o, mesmo \xE2ngulo, mesmo enquadramento e mesma composi\xE7\xE3o. N\xC3O recrie a cena, N\xC3O gere outra pessoa, N\xC3O altere pernas, roupa ou piso. Zero tatuagens.
+
+ALTERA\xC7\xC3O SOLICITADA:
+1. Troque EXCLUSIVAMENTE o cal\xE7ado nos p\xE9s da pessoa pelo cal\xE7ado (${productType}) com exatamente estas caracter\xEDsticas${variationName ? ` (variante "${variationName}")` : ""}: ${garmentSpec || productType}. Preserve 1:1 a cor exata, material do cabedal, formato do bico, solado/salto, tiras/cadar\xE7os/fivelas, costuras e acabamento.
+2. M\xC1XIMA NITIDEZ, FOCO \xD3PTICO CRISTALINO E ALTA RESOLU\xC7\xC3O:
+- Preserve a imagem com nitidez fotogr\xE1fica impec\xE1vel e foco cristalino no cal\xE7ado e nas pernas, sem nenhum borr\xE3o, pixeliza\xE7\xE3o, blocos de compress\xE3o ou perda de textura.
+- Pele humana realista e natural sem tatuagens e textura detalhada do material do cal\xE7ado com ilumina\xE7\xE3o de c\xE2mera moderna topo de linha (iPhone 16 Pro).
+- ZERO borr\xE3o (NO BLUR), foco cravado no cal\xE7ado.
+Preserve fielmente qualquer logomarca, estampa ou acabamento original do cal\xE7ado. Tudo que n\xE3o for o cal\xE7ado nos p\xE9s permanece pixel a pixel igual \xE0 imagem enviada. Proibido adicionar textos flutuantes, logos de redes sociais ou marcas d'\xE1gua externas.`;
+        } else {
+          const isDressGarment = Boolean(
+            productType && /\b(vestido|vestidos|dress|dresses|longo|midi|festa|chemise)\b/i.test(productType) || cleanPrompt && /\b(vestido|vestidos|dress|dresses|longo|midi|festa|chemise)\b/i.test(cleanPrompt)
+          );
+          const shoeEditInstruction = isDressGarment ? "Reproduza o comprimento EXATO da barra mostrado visualmente na foto de refer\xEAncia do produto (zero regra que alongue ou encurte o vestido). S\xF3 exiba cal\xE7ado harmonioso se o comprimento visual da refer\xEAncia deixar os p\xE9s \xE0 mostra." : "Substitua o cal\xE7ado da modelo por um cal\xE7ado harmonioso apenas se o comprimento visual da pe\xE7a na foto de refer\xEAncia deixar os p\xE9s vis\xEDveis (sem alongar nem encurtar nenhuma roupa).";
+          effectivePrompt = `Esta \xE9 uma EDI\xC7\xC3O LOCALIZADA da imagem enviada. A imagem enviada \xE9 a base absoluta e deve permanecer ID\xCANTICA: mesma mulher (rosto, cabelo, pele, corpo), mesma pose, mesmos bra\xE7os e m\xE3os, mesmo quarto/cen\xE1rio, mesma ilumina\xE7\xE3o, mesmo \xE2ngulo, mesmo enquadramento e mesma composi\xE7\xE3o. N\xC3O recrie a cena, N\xC3O gere outra pessoa, N\xC3O mude o fundo. Zero tatuagens.
 
 ALTERA\xC7\xC3O SOLICITADA:
 1. Substitua a roupa/produto (${productType}) que ela veste por uma pe\xE7a com exatamente estas caracter\xEDsticas${variationName ? ` (variante "${variationName}")` : ""}: ${garmentSpec || productType}.${fabricSpec.hasInfo ? `
@@ -2375,6 +2389,7 @@ ${fabricSpec.promptBlockPt}` : ""}
 - Pele humana realista e natural com microtextura e poros vis\xEDveis, olhos v\xEDvidos e n\xEDtidos, e textura detalhada do tecido${fabricSpec.hasInfo ? ` (${fabricSpec.fabricSummaryLabel})` : ""} com ilumina\xE7\xE3o de c\xE2mera moderna topo de linha (iPhone 16 Pro).
 - ZERO borr\xE3o (NO BLUR), ZERO efeito emba\xE7ado, foco cravado em toda a modelo e no produto.
 Preserve fielmente qualquer logomarca, estampa ou acabamento original da pe\xE7a. Tudo que n\xE3o for a pe\xE7a e o cal\xE7ado permanece pixel a pixel igual \xE0 imagem enviada. Proibido adicionar textos flutuantes, logos de redes sociais ou marcas d'\xE1gua externas.`;
+        }
       } else if (referenceFrameBase64) {
         try {
           baseImageFile = await toImageFile(referenceFrameBase64, "previous_storyboard");
@@ -2836,11 +2851,139 @@ function getActiveProviderType() {
 }
 
 // src/ania/aniaPrompts.ts
+var VALID_SCENARIO_KEYS = /* @__PURE__ */ new Set([
+  "home",
+  "gym",
+  "park",
+  "beach",
+  "workshop",
+  "skate",
+  "casual_outdoor",
+  "social_simple",
+  "other"
+]);
+function flattenEntryToStrings(entry) {
+  if (entry === null || entry === void 0) return [];
+  if (typeof entry === "string") {
+    const trimmed = entry.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed.flatMap(flattenEntryToStrings);
+        }
+      } catch {
+      }
+    }
+    return trimmed.split(/[\n;|•]+|,(?!\d)/).map((part) => part.replace(/^\s*[-*•]+\s*/, "").trim()).filter(Boolean);
+  }
+  if (typeof entry === "number" || typeof entry === "boolean") {
+    return [String(entry)];
+  }
+  if (Array.isArray(entry)) {
+    return entry.flatMap(flattenEntryToStrings);
+  }
+  if (typeof entry === "object") {
+    const out = [];
+    for (const [k, v] of Object.entries(entry)) {
+      if (v === null || v === void 0 || v === "") continue;
+      if (Array.isArray(v) || typeof v === "object") {
+        out.push(...flattenEntryToStrings(v));
+      } else {
+        const valStr = String(v).trim();
+        if (!valStr) continue;
+        const isGenericKey = /^(?:\d+|item_?\d*|detalhe_?\d*|detail_?\d*|label|name|text|value|descricao)$/i.test(k);
+        out.push(isGenericKey ? valStr : `${k}: ${valStr}`);
+      }
+    }
+    return out;
+  }
+  return [];
+}
+function normalizeAniaStringList(value, fallback = []) {
+  const normalized = flattenEntryToStrings(value);
+  return normalized.length > 0 ? normalized : [...fallback];
+}
+function normalizeAniaMovimentos(value, fallback = []) {
+  if (Array.isArray(value)) {
+    const items = value.map((item) => typeof item === "string" ? item.trim() : flattenEntryToStrings(item).join(" ").trim()).filter(Boolean);
+    return items.length >= 3 ? items : [...fallback];
+  }
+  if (value && typeof value === "object") {
+    const obj = value;
+    const orderedKeys = ["V1", "v1", "1", "V2", "v2", "2", "V3", "v3", "3"];
+    const collected = [];
+    for (const key of orderedKeys) {
+      if (key in obj && obj[key] !== void 0 && obj[key] !== null) {
+        const txt = String(obj[key]).trim();
+        if (txt) collected.push(txt);
+      }
+    }
+    if (collected.length >= 3) return collected.slice(0, 3);
+    const values = Object.values(obj).map((v) => String(v ?? "").trim()).filter(Boolean);
+    return values.length >= 3 ? values.slice(0, 3) : [...fallback];
+  }
+  return [...fallback];
+}
+function coerceStringField(value, fallback = "") {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed || fallback;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+  return fallback;
+}
+function normalizeAniaPlanningData(raw, defaults = {}) {
+  const rawObj = raw && typeof raw === "object" ? raw : {};
+  const rawScenario = coerceStringField(rawObj.scenarioKey, defaults.scenarioKey || "home");
+  const scenarioKey = VALID_SCENARIO_KEYS.has(rawScenario) ? rawScenario : defaults.scenarioKey || "home";
+  const rawProductMode = rawObj.productMode === "footwear" || rawObj.productMode === "apparel" ? rawObj.productMode : defaults.productMode || "apparel";
+  const rawAgeMode = rawObj.ageMode === "adult" || rawObj.ageMode === "child" || rawObj.ageMode === "senior" ? rawObj.ageMode : defaults.ageMode || "adult";
+  const defaultDetalhes = Array.isArray(defaults.detalhes_trava) ? defaults.detalhes_trava : [];
+  const defaultMovimentos = Array.isArray(defaults.movimentos) ? defaults.movimentos : [];
+  return {
+    ...rawObj,
+    categoria: coerceStringField(rawObj.categoria, defaults.categoria || "AUTO"),
+    peca: coerceStringField(rawObj.peca, defaults.peca || ""),
+    productMode: rawProductMode,
+    ageMode: rawAgeMode,
+    scenarioKey,
+    tecido: coerceStringField(rawObj.tecido, defaults.tecido || ""),
+    estica: typeof rawObj.estica === "boolean" ? rawObj.estica : Boolean(defaults.estica),
+    detalhes_trava: normalizeAniaStringList(rawObj.detalhes_trava, defaultDetalhes),
+    bolso_funcional: typeof rawObj.bolso_funcional === "boolean" ? rawObj.bolso_funcional : Boolean(defaults.bolso_funcional),
+    fala_id: coerceStringField(rawObj.fala_id, defaults.fala_id || ""),
+    fala: coerceStringField(rawObj.fala, defaults.fala || ""),
+    movimentos: normalizeAniaMovimentos(rawObj.movimentos, defaultMovimentos),
+    titulo: coerceStringField(rawObj.titulo, defaults.titulo || "")
+  };
+}
 function buildAniaPlanningSystemPrompt() {
   return `Voc\xEA \xE9 o diretor de v\xEDdeos e criativos de alta convers\xE3o do M\xE9todo Ania para TikTok Shop. Analise o produto e dados e devolva SOMENTE um JSON estruturado com os campos solicitados.
 
+FORMATO OBRIGAT\xD3RIO DO JSON:
+{
+  "categoria": "SHORT_SAIA | BERMUDA_SHORT | CALCA | SAIA | VESTIDO | PIJAMA_CAMISOLA | CONJUNTO | BLUSA | MACACAO | CALCADO | AUTO",
+  "peca": "substantivo curto em min\xFAsculas (ex: pijama, calca, bermuda, tenis, sandalia, vestido)",
+  "productMode": "apparel | footwear",
+  "ageMode": "adult | child | senior",
+  "scenarioKey": "home | gym | park | beach | workshop | skate | casual_outdoor | social_simple | other",
+  "tecido": "string com material ou tecido real",
+  "estica": false,
+  "detalhes_trava": ["detalhe real 1", "detalhe real 2"],
+  "bolso_funcional": false,
+  "fala_id": "id da fala escolhida",
+  "fala": "string com a fala comercial adaptada",
+  "movimentos": ["sequ\xEAncia V1", "sequ\xEAncia V2", "sequ\xEAncia V3"],
+  "titulo": "t\xEDtulo comercial claro de at\xE9 100 caracteres"
+}
+
 REGRAS CR\xCDTICAS:
-- Fidelidade total ao produto: liste em "detalhes_trava" s\xF3 detalhes reais vis\xEDveis ou informados.
+- Fidelidade total ao produto: liste em "detalhes_trava" (SEMPRE um array JSON de strings, ex: ["solado tratorado", "cabedal fosco"]) s\xF3 detalhes reais vis\xEDveis ou informados.
+- "movimentos": SEMPRE um array JSON com exatamente 3 strings [V1, V2, V3].
 - "estica": obede\xE7a o valor enviado.
 - "productMode": "apparel" ou "footwear".
 - "ageMode": "adult", "child" ou "senior".
@@ -4048,7 +4191,11 @@ app.post("/api/ania-planning", async (req, res) => {
           const completion = await client.chat.completions.create(params);
           const parsed = JSON.parse(completion.choices[0]?.message?.content || "{}");
           if (parsed && Object.keys(parsed).length > 0) {
-            return res.json({ success: true, data: parsed });
+            const normalized = normalizeAniaPlanningData(parsed, {
+              categoria: req.body?.category,
+              estica: typeof req.body?.estica === "boolean" ? req.body.estica : void 0
+            });
+            return res.json({ success: true, data: normalized });
           }
         } catch (oiErr) {
           console.warn(`Erro OpenAI no planejamento Ania com ${modelCandidate}:`, oiErr?.message || oiErr);
@@ -5162,7 +5309,7 @@ ${prompt}`;
     const isUpperPieceGeneral = Boolean(
       productType && /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|bata)\b/i.test(productType) || req.body?.productName && /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|bata)\b/i.test(req.body.productName) || basePromptWithUser && /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|bata)\b/i.test(basePromptWithUser)
     );
-    if (!isAnaMariaMode && !req.body?.presentationMode && isUpperPieceGeneral && !isDressOrOnePieceGeneral && !basePromptWithUser.includes("CAL\xC7A JEANS E T\xCANIS")) {
+    if (!isAnaMariaMode && !req.body?.presentationMode && !req.body?.isAniaFootwear && isUpperPieceGeneral && !isDressOrOnePieceGeneral && !basePromptWithUser.includes("CAL\xC7A JEANS E T\xCANIS")) {
       basePromptWithUser += "\n\n[REGRA MANDAT\xD3RIA DE LOOK COMPLETO \u2014 BLUSA COM CAL\xC7A JEANS E T\xCANIS]: Como o produto \xE9 uma blusa/pe\xE7a superior, a modelo DEVE OBRIGATORIAMENTE vestir cal\xE7a jeans feminina cl\xE1ssica de cintura alta e t\xEAnis casual nos p\xE9s. \xC9 TERMINANTEMENTE PROIBIDO a modelo ficar sem cal\xE7a, de calcinha, com pernas despidas ou nua na parte de baixo! / MANDATORY: The model wears classic high-waisted blue denim jeans and casual sneakers on her feet with the top (STRICTLY NO PANTLESS, NO UNDERWEAR ONLY, NO BARE LEGS UNDER TOP).";
     }
     const effectivePrompt = isAnaMariaMode ? basePromptWithUser : sanitizeStoryboardPromptForFidelity(basePromptWithUser, productType, productInfo);
@@ -5290,6 +5437,7 @@ ${prompt}`;
       referenceFrameBase64,
       scenarioPhotoBase64: isModelScenario ? void 0 : effectiveScenarioPhotoBase64,
       isAnaMariaMode,
+      isAniaFootwear: Boolean(!isAnaMariaMode && req.body?.isAniaFootwear),
       presentationMode,
       selectedMasterId,
       bodyType,

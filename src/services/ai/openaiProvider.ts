@@ -566,6 +566,7 @@ Retorne estritamente um JSON estruturado:
       referenceFrameBase64,
       scenarioPhotoBase64,
       isAnaMariaMode = false,
+      isAniaFootwear = false,
       presentationMode,
       selectedMasterId,
       variationName = 'Variação 1',
@@ -963,9 +964,10 @@ ${cleanPrompt}`;
 
         // 2ª imagem = amostra COR 2 / COR 3 (somente referência do produto)
         const swatchStr = productPhotoBase64 || productPhotosBase64[0];
+        const isAniaFootwearSwap = Boolean(!isAnaMariaMode && isAniaFootwear);
         let garmentSpec = '';
         if (swatchStr) {
-          const swatchCacheKey = `${productType || ''}:${fabricSpec.fabricSummaryLabel || ''}:${crypto
+          const swatchCacheKey = `${isAniaFootwearSwap ? 'footwear:' : ''}${productType || ''}:${fabricSpec.fabricSummaryLabel || ''}:${crypto
             .createHash('sha256')
             .update(swatchStr)
             .digest('hex')
@@ -976,6 +978,13 @@ ${cleanPrompt}`;
           } else {
             try {
               const optimizedSwatchUrl = await optimizeImageDataUriForVision(swatchStr, 'low');
+              const swatchPrompt = isAniaFootwearSwap
+                ? `Describe in English, in one concise dense paragraph, ONLY the footwear (${productType}) in this photo, ignoring any person, legs, floor or background: exact shoe category/silhouette, upper color(s) and material, sole/midsole/outsole color and shape, heel/platform height, straps/laces/eyelets/buckles, stitching, and any manufacturer mark or logo.`
+                : `Describe in English, in one concise dense paragraph, ONLY the garment/product (${productType}) in this photo, ignoring any person, background or mannequin: exact main color of each piece, piping/trim colors, button count/color, fabric texture, neckline, sleeve/shorts length, and any manufacturer print or logo.${
+                    fabricSpec.hasInfo
+                      ? ` IMPORTANT USER-CONFIRMED FABRIC & DETAILS: ${fabricSpec.fabricSummaryLabel} (${fabricSpec.cleanedText.slice(0, 180)}).`
+                      : ''
+                  }`;
               const vis = await client.chat.completions.create({
                 model: 'gpt-4o-mini',
                 max_tokens: 200,
@@ -986,11 +995,7 @@ ${cleanPrompt}`;
                       { type: 'image_url', image_url: { url: optimizedSwatchUrl, detail: 'low' } },
                       {
                         type: 'text',
-                        text: `Describe in English, in one concise dense paragraph, ONLY the garment/product (${productType}) in this photo, ignoring any person, background or mannequin: exact main color of each piece, piping/trim colors, button count/color, fabric texture, neckline, sleeve/shorts length, and any manufacturer print or logo.${
-                          fabricSpec.hasInfo
-                            ? ` IMPORTANT USER-CONFIRMED FABRIC & DETAILS: ${fabricSpec.fabricSummaryLabel} (${fabricSpec.cleanedText.slice(0, 180)}).`
-                            : ''
-                        }`,
+                        text: swatchPrompt,
                       },
                     ],
                   },
@@ -1004,15 +1009,26 @@ ${cleanPrompt}`;
           }
         }
 
-        const isDressGarment = Boolean(
-          (productType && /\b(vestido|vestidos|dress|dresses|longo|midi|festa|chemise)\b/i.test(productType)) ||
-          (cleanPrompt && /\b(vestido|vestidos|dress|dresses|longo|midi|festa|chemise)\b/i.test(cleanPrompt))
-        );
-        const shoeEditInstruction = isDressGarment
-          ? 'Reproduza o comprimento EXATO da barra mostrado visualmente na foto de referência do produto (zero regra que alongue ou encurte o vestido). Só exiba calçado harmonioso se o comprimento visual da referência deixar os pés à mostra.'
-          : 'Substitua o calçado da modelo por um calçado harmonioso apenas se o comprimento visual da peça na foto de referência deixar os pés visíveis (sem alongar nem encurtar nenhuma roupa).';
+        if (isAniaFootwearSwap) {
+          effectivePrompt = `Esta é uma EDIÇÃO LOCALIZADA da imagem enviada. A imagem enviada é a base absoluta e deve permanecer IDÊNTICA: mesma pessoa, mesmas pernas, mesma calça/roupa complementar, mesma pose, mesma posição dos pés, mesmo chão/piso, mesmo quarto/cenário, mesma iluminação, mesmo ângulo, mesmo enquadramento e mesma composição. NÃO recrie a cena, NÃO gere outra pessoa, NÃO altere pernas, roupa ou piso. Zero tatuagens.
 
-        effectivePrompt = `Esta é uma EDIÇÃO LOCALIZADA da imagem enviada. A imagem enviada é a base absoluta e deve permanecer IDÊNTICA: mesma mulher (rosto, cabelo, pele, corpo), mesma pose, mesmos braços e mãos, mesmo quarto/cenário, mesma iluminação, mesmo ângulo, mesmo enquadramento e mesma composição. NÃO recrie a cena, NÃO gere outra pessoa, NÃO mude o fundo. Zero tatuagens.
+ALTERAÇÃO SOLICITADA:
+1. Troque EXCLUSIVAMENTE o calçado nos pés da pessoa pelo calçado (${productType}) com exatamente estas características${variationName ? ` (variante "${variationName}")` : ''}: ${garmentSpec || productType}. Preserve 1:1 a cor exata, material do cabedal, formato do bico, solado/salto, tiras/cadarços/fivelas, costuras e acabamento.
+2. MÁXIMA NITIDEZ, FOCO ÓPTICO CRISTALINO E ALTA RESOLUÇÃO:
+- Preserve a imagem com nitidez fotográfica impecável e foco cristalino no calçado e nas pernas, sem nenhum borrão, pixelização, blocos de compressão ou perda de textura.
+- Pele humana realista e natural sem tatuagens e textura detalhada do material do calçado com iluminação de câmera moderna topo de linha (iPhone 16 Pro).
+- ZERO borrão (NO BLUR), foco cravado no calçado.
+Preserve fielmente qualquer logomarca, estampa ou acabamento original do calçado. Tudo que não for o calçado nos pés permanece pixel a pixel igual à imagem enviada. Proibido adicionar textos flutuantes, logos de redes sociais ou marcas d'água externas.`;
+        } else {
+          const isDressGarment = Boolean(
+            (productType && /\b(vestido|vestidos|dress|dresses|longo|midi|festa|chemise)\b/i.test(productType)) ||
+            (cleanPrompt && /\b(vestido|vestidos|dress|dresses|longo|midi|festa|chemise)\b/i.test(cleanPrompt))
+          );
+          const shoeEditInstruction = isDressGarment
+            ? 'Reproduza o comprimento EXATO da barra mostrado visualmente na foto de referência do produto (zero regra que alongue ou encurte o vestido). Só exiba calçado harmonioso se o comprimento visual da referência deixar os pés à mostra.'
+            : 'Substitua o calçado da modelo por um calçado harmonioso apenas se o comprimento visual da peça na foto de referência deixar os pés visíveis (sem alongar nem encurtar nenhuma roupa).';
+
+          effectivePrompt = `Esta é uma EDIÇÃO LOCALIZADA da imagem enviada. A imagem enviada é a base absoluta e deve permanecer IDÊNTICA: mesma mulher (rosto, cabelo, pele, corpo), mesma pose, mesmos braços e mãos, mesmo quarto/cenário, mesma iluminação, mesmo ângulo, mesmo enquadramento e mesma composição. NÃO recrie a cena, NÃO gere outra pessoa, NÃO mude o fundo. Zero tatuagens.
 
 ALTERAÇÃO SOLICITADA:
 1. Substitua a roupa/produto (${productType}) que ela veste por uma peça com exatamente estas características${variationName ? ` (variante "${variationName}")` : ''}: ${garmentSpec || productType}.${fabricSpec.hasInfo ? `\n${fabricSpec.promptBlockPt}` : ''}
@@ -1023,6 +1039,7 @@ ALTERAÇÃO SOLICITADA:
 - Pele humana realista e natural com microtextura e poros visíveis, olhos vívidos e nítidos, e textura detalhada do tecido${fabricSpec.hasInfo ? ` (${fabricSpec.fabricSummaryLabel})` : ''} com iluminação de câmera moderna topo de linha (iPhone 16 Pro).
 - ZERO borrão (NO BLUR), ZERO efeito embaçado, foco cravado em toda a modelo e no produto.
 Preserve fielmente qualquer logomarca, estampa ou acabamento original da peça. Tudo que não for a peça e o calçado permanece pixel a pixel igual à imagem enviada. Proibido adicionar textos flutuantes, logos de redes sociais ou marcas d'água externas.`;
+        }
       } else if (referenceFrameBase64) {
         try {
           baseImageFile = await toImageFile(referenceFrameBase64, 'previous_storyboard');

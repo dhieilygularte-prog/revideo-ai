@@ -1296,7 +1296,7 @@ export default function App() {
   const handleUpdateAniaVideoSpeech = async (videoIndex: number, newSpeech: string) => {
     if (!aniaResult) return;
 
-    const [{ buildAniaVideoPrompt }, { detectFabric, filterMoves, detectScenarioKey, getScenarioDescription }] =
+    const [{ buildAniaVideoPrompt, formatAniaDetalhesTrava }, { detectFabric, filterMoves, detectScenarioKey, getScenarioDescription }] =
       await Promise.all([import('./ania/aniaPrompts'), import('./ania/aniaLibrary')]);
 
     const durationSec = videoIndex === 2 ? 8 : (aniaForm.veoModelMode === 'veo3_omniflash_10s' ? 10 : 8);
@@ -1324,7 +1324,7 @@ export default function App() {
       productName: aniaForm.productName,
     });
 
-    const videoMoves = aniaResult.planning.movimentos && aniaResult.planning.movimentos.length >= 3
+    const videoMoves = Array.isArray(aniaResult.planning.movimentos) && aniaResult.planning.movimentos.length >= 3
       ? aniaResult.planning.movimentos
       : [moves.v1, moves.v2, moves.v3];
 
@@ -1343,7 +1343,7 @@ export default function App() {
         peca: aniaResult.planning.peca || aniaForm.productName,
         colorName: normalizedColors[idx]?.name || vp.colorName,
         fabricDescription: fabricObj.description,
-        detalhes: (aniaResult.planning.detalhes_trava || []).join(', ') || 'modelagem e acabamento fiéis',
+        detalhes: formatAniaDetalhesTrava(aniaResult.planning.detalhes_trava),
         bolsoFuncional: Boolean(aniaResult.planning.bolso_funcional),
         movimento: videoMoves[idx] || (idx === 0 ? moves.v1 : idx === 1 ? moves.v2 : moves.v3),
         speechPart: trimmedSpeech || undefined,

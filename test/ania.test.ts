@@ -15,7 +15,12 @@ import {
   buildAniaImage1Prompt,
   buildAniaColorSwapPrompt,
   buildAniaVideoPrompt,
+  normalizeAniaStringList,
+  formatAniaDetalhesTrava,
+  normalizeAniaMovimentos,
+  normalizeAniaPlanningData,
 } from '../src/ania/aniaPrompts';
+import { runAniaPipeline } from '../src/ania/aniaPipeline';
 
 function assert(condition: boolean, msg: string) {
   if (!condition) {
@@ -301,6 +306,171 @@ assert(AI_PROFILES.openai.brain.model === 'gpt-5.6-terra', 'Cérebro OpenAI gpt-
 assert(AI_PROFILES.openai.transcription.model === 'gpt-transcribe', 'Transcrição OpenAI gpt-transcribe');
 assert(AI_PROFILES.openai.image.model === 'gpt-image-2.5-sunburst', 'Imagem OpenAI gpt-image-2.5-sunburst');
 assert(AI_PROFILES.openai.fidelityAudit.model === 'gpt-5.6-luna', 'Auditoria OpenAI gpt-5.6-luna');
-console.log('  ✓ AI_PROFILES passou com sucesso!\n');
+console.log('  ✓ AI_PROFILES passou com sucesso!');
+
+// ─── TESTE 12: Normalização de detalhes_trava & Pipeline Calçados + OpenAI ─
+console.log('▶ Teste 12: Normalização detalhes_trava e runAniaPipeline (Calçados + OpenAI)');
+
+const fromString = normalizeAniaStringList('solado tratorado 3,5cm, cabedal em couro sintético; cadarço branco');
+assert(Array.isArray(fromString) && fromString.length === 3, `Esperava 3 itens, obteve ${JSON.stringify(fromString)}`);
+assert(fromString[0] === 'solado tratorado 3,5cm', `Deve preservar vírgula decimal: ${fromString[0]}`);
+
+const fromJsonString = normalizeAniaStringList('["bico redondo", "solado antiderrapante"]');
+assert(fromJsonString.length === 2 && fromJsonString[0] === 'bico redondo', 'Deve converter string JSON array');
+
+const fromObj = normalizeAniaStringList({ solado: 'emborrachado', bico: 'redondo' });
+assert(fromObj.length === 2 && fromObj.join(', ').includes('emborrachado'), 'Deve extrair detalhes de objeto');
+
+assert(
+  formatAniaDetalhesTrava('solado macio, tiras ajustáveis') === 'solado macio, tiras ajustáveis',
+  'formatAniaDetalhesTrava deve aceitar string sem lançar erro'
+);
+assert(
+  formatAniaDetalhesTrava(null) === 'modelagem e acabamento fiéis',
+  'formatAniaDetalhesTrava deve usar fallback para null'
+);
+
+const img1WithStringDetalhes = buildAniaImage1Prompt({
+  productName: 'Coturno tratorado',
+  category: 'CALCADO',
+  productMode: 'footwear',
+  gender: 'Mulher',
+  body: 'Normal',
+  colorName: 'Preto',
+  fabricDescription: 'couro sintético',
+  detalhesTrava: 'solado tratorado, zíper lateral' as any,
+});
+assert(
+  img1WithStringDetalhes.includes('solado tratorado, zíper lateral'),
+  'buildAniaImage1Prompt não pode quebrar quando detalhesTrava vier como string'
+);
+
+const movesFromObj = normalizeAniaMovimentos({ V1: 'Passo 1', V2: 'Passo 2', V3: 'Passo 3' });
+assert(movesFromObj.length === 3 && movesFromObj[1] === 'Passo 2', 'Deve normalizar movimentos em objeto V1/V2/V3');
+
+const normalizedPlan = normalizeAniaPlanningData({
+  categoria: 'CALCADO',
+  peca: 'tenis',
+  tecido: { material: 'sintetico' },
+  detalhes_trava: 'solado tratorado, bico redondo, fivela lateral',
+  movimentos: 'string invalida',
+  titulo: 'Tênis Confortável',
+}, {
+  tecido: 'sintetico',
+  movimentos: ['v1', 'v2', 'v3'],
+});
+assert(Array.isArray(normalizedPlan.detalhes_trava) && normalizedPlan.detalhes_trava.length === 3, 'detalhes_trava deve ser array');
+assert(typeof normalizedPlan.tecido === 'string' && normalizedPlan.tecido === 'sintetico', 'tecido não-string deve cair no fallback string');
+assert(normalizedPlan.movimentos.length === 3 && normalizedPlan.movimentos[0] === 'v1', 'movimentos inválido deve cair no fallback');
+
+async function runPipelineRegressionTest() {
+  const originalFetch = globalThis.fetch;
+  const sceneRequests: any[] = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+
+    if (url.endsWith('/api/ania-planning')) {
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            categoria: 'CALCADO',
+            peca: 'tenis',
+            productMode: 'footwear',
+            ageMode: 'adult',
+            scenarioKey: 'casual_outdoor',
+            tecido: 'material sintético',
+            estica: false,
+            detalhes_trava: 'solado tratorado, bico redondo, cadarço branco',
+            bolso_funcional: false,
+            fala_id: 'F1',
+            fala: 'Olha esse tênis lindo no carrinho laranja!',
+            movimentos: { V1: 'Mov 1', V2: 'Mov 2', V3: 'Mov 3' },
+            titulo: 'Tênis Casual Confortável',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (url.endsWith('/api/generate-scene-image')) {
+      sceneRequests.push(body);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          imageUrl: `https://example.com/generated-${sceneRequests.length}.png`,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (url.endsWith('/api/audit-image-fidelity')) {
+      return new Response(
+        JSON.stringify({
+          success: true,
+          audit: {
+            score: 96,
+            status: 'green',
+            label: 'Verde Fidedigno (96%)',
+            issues: ['Fidelidade aprovada.'],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    throw new Error(`Unexpected fetch URL in test: ${url}`);
+  }) as typeof fetch;
+
+  try {
+    const result = await runAniaPipeline(
+      {
+        productName: 'Tênis Casual',
+        category: 'CALCADO',
+        productMode: 'footwear',
+        ageMode: 'adult',
+        gender: 'Mulher',
+        body: 'Normal',
+        colors: [
+          { id: 'c1', name: 'Preto', photoBase64: 'https://example.com/cor1.jpg' },
+          { id: 'c2', name: 'Branco', photoBase64: 'https://example.com/cor2.jpg' },
+        ],
+        stretch: false,
+        fabric: '',
+        naturalEnvironment: true,
+        productInfo: 'solado tratorado e cadarço',
+        additionalInstructions: '',
+        customSpeech: '',
+        veoModelMode: 'veo3_basic_8s',
+        imageModel: 'openai',
+      },
+      undefined,
+      'openai'
+    );
+
+    assert(Array.isArray(result.planning.detalhes_trava), 'result.planning.detalhes_trava deve ser array');
+    assert(
+      result.planning.detalhes_trava.join(', ') === 'solado tratorado, bico redondo, cadarço branco',
+      `detalhes_trava inesperado: ${JSON.stringify(result.planning.detalhes_trava)}`
+    );
+    assert(result.images.length === 3, 'Deve retornar 3 imagens');
+    assert(
+      result.videoPrompts[0].prompt.includes('solado tratorado, bico redondo, cadarço branco'),
+      'Prompt de vídeo deve incluir detalhes_trava formatados'
+    );
+    assert(
+      sceneRequests.length >= 2 &&
+        sceneRequests.every((r) => r.imageModel === 'openai' && r.isAniaFootwear === true),
+      'Chamadas de imagem em calçados OpenAI devem enviar imageModel=openai e isAniaFootwear=true'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+await runPipelineRegressionTest();
+console.log('  ✓ Normalização detalhes_trava e runAniaPipeline (Calçados + OpenAI) passaram com sucesso!\n');
 
 console.log('🎉 TODOS OS TESTES UNITÁRIOS PASSARAM COM 100% DE SUCESSO! 🎉');

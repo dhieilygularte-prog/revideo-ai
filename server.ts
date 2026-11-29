@@ -30,7 +30,7 @@ import {
   extractPocketsFromProductInfo,
   normalizeIdentifiedGarmentName,
 } from './src/anamaria/anaMariaProductInfo';
-import { buildAniaPlanningSystemPrompt } from './src/ania/aniaPrompts';
+import { buildAniaPlanningSystemPrompt, normalizeAniaPlanningData } from './src/ania/aniaPrompts';
 import { buildProdutos2PlanningSystemPrompt } from './src/produtos2/produtos2Prompts';
 import {
   condenseSpeechMinimallyTo225,
@@ -724,7 +724,11 @@ app.post('/api/ania-planning', async (req, res) => {
           const completion = await client.chat.completions.create(params);
           const parsed = JSON.parse(completion.choices[0]?.message?.content || '{}');
           if (parsed && Object.keys(parsed).length > 0) {
-            return res.json({ success: true, data: parsed });
+            const normalized = normalizeAniaPlanningData(parsed, {
+              categoria: req.body?.category,
+              estica: typeof req.body?.estica === 'boolean' ? req.body.estica : undefined,
+            });
+            return res.json({ success: true, data: normalized });
           }
         } catch (oiErr: any) {
           console.warn(`Erro OpenAI no planejamento Ania com ${modelCandidate}:`, oiErr?.message || oiErr);
@@ -2124,7 +2128,7 @@ app.post('/api/generate-scene-image', async (req, res) => {
       (req.body?.productName && /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|bata)\b/i.test(req.body.productName)) ||
       (basePromptWithUser && /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|bata)\b/i.test(basePromptWithUser))
     );
-    if (!isAnaMariaMode && !req.body?.presentationMode && isUpperPieceGeneral && !isDressOrOnePieceGeneral && !basePromptWithUser.includes('CALÇA JEANS E TÊNIS')) {
+    if (!isAnaMariaMode && !req.body?.presentationMode && !req.body?.isAniaFootwear && isUpperPieceGeneral && !isDressOrOnePieceGeneral && !basePromptWithUser.includes('CALÇA JEANS E TÊNIS')) {
       basePromptWithUser += '\n\n[REGRA MANDATÓRIA DE LOOK COMPLETO — BLUSA COM CALÇA JEANS E TÊNIS]: Como o produto é uma blusa/peça superior, a modelo DEVE OBRIGATORIAMENTE vestir calça jeans feminina clássica de cintura alta e tênis casual nos pés. É TERMINANTEMENTE PROIBIDO a modelo ficar sem calça, de calcinha, com pernas despidas ou nua na parte de baixo! / MANDATORY: The model wears classic high-waisted blue denim jeans and casual sneakers on her feet with the top (STRICTLY NO PANTLESS, NO UNDERWEAR ONLY, NO BARE LEGS UNDER TOP).';
     }
     const effectivePrompt = isAnaMariaMode
@@ -2277,6 +2281,7 @@ app.post('/api/generate-scene-image', async (req, res) => {
       referenceFrameBase64,
       scenarioPhotoBase64: isModelScenario ? undefined : effectiveScenarioPhotoBase64,
       isAnaMariaMode,
+      isAniaFootwear: Boolean(!isAnaMariaMode && req.body?.isAniaFootwear),
       presentationMode,
       selectedMasterId,
       bodyType,

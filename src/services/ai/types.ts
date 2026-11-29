@@ -45,6 +45,7 @@ export interface GenerateSceneImageParams {
   preserveLocation?: boolean;
   scenarioPhotoBase64?: string;
   isAnaMariaMode?: boolean;
+  isAniaFootwear?: boolean;
   presentationMode?: string;
   selectedMasterId?: string;
   bodyType?: string;

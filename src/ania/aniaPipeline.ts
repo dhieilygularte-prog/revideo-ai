@@ -26,6 +26,9 @@ import {
   buildAniaColorSwapPrompt,
   buildAniaPlanningUserMessage,
   buildAniaVideoPrompt,
+  normalizeAniaPlanningData,
+  normalizeAniaStringList,
+  formatAniaDetalhesTrava,
 } from './aniaPrompts';
 import { AIProfile } from '../config/aiProfiles';
 
@@ -158,6 +161,11 @@ export async function runAniaPipeline(
       candidates: form.customSpeech?.trim() ? [] : falasSelection.candidates,
     });
 
+    const shortPeca = removeAccents(form.productName).split(/\s+/)[0] || (productMode === 'footwear' ? 'calcado' : 'peca');
+    const defaultDetalhes = ['modelagem e acabamento fiéis à foto enviada', 'design anatômico e confortável'];
+    const defaultMoves = [moves.v1, moves.v2, moves.v3];
+    const defaultTitle = `${form.productName} Confortável e Versátil${form.body === 'Plus size' ? ' Plus Size' : ''}`;
+
     try {
       const planJson = await postJson('/api/ania-planning', {
         primaryPhotoBase64: cor1.photoBase64,
@@ -169,14 +177,28 @@ export async function runAniaPipeline(
       });
 
       if (planJson.success && planJson.data) {
-        const rawFala = planJson.data.fala || falasSelection.selected.t;
+        const normalizedPlan = normalizeAniaPlanningData(planJson.data, {
+          categoria: category,
+          peca: shortPeca,
+          productMode,
+          ageMode,
+          scenarioKey,
+          tecido: form.fabric || fabricObj.key,
+          estica,
+          detalhes_trava: defaultDetalhes,
+          bolso_funcional: false,
+          fala_id: falasSelection.selected.id,
+          fala: falasSelection.selected.t,
+          movimentos: defaultMoves,
+          titulo: defaultTitle,
+        });
+        const rawFala = normalizedPlan.fala || falasSelection.selected.t;
         const adaptedFala = ensureProductNameInSpeech(rawFala, form.productName, normalizedColors, resolvedGender);
         return {
-          ...planJson.data,
+          ...normalizedPlan,
           fala: adaptedFala,
           productMode,
           ageMode,
-          scenarioKey: planJson.data.scenarioKey || scenarioKey,
           estica,
         };
       }
@@ -185,7 +207,6 @@ export async function runAniaPipeline(
     }
 
     // Fallback local robusto
-    const shortPeca = removeAccents(form.productName).split(/\s+/)[0] || (productMode === 'footwear' ? 'calcado' : 'peca');
     const fallbackFala = ensureProductNameInSpeech(
       form.customSpeech?.trim() || falasSelection.selected.t,
       form.productName,
@@ -200,12 +221,12 @@ export async function runAniaPipeline(
       scenarioKey,
       tecido: form.fabric || fabricObj.key,
       estica,
-      detalhes_trava: ['modelagem e acabamento fiéis à foto enviada', 'design anatômico e confortável'],
+      detalhes_trava: defaultDetalhes,
       bolso_funcional: false,
       fala_id: falasSelection.selected.id,
       fala: fallbackFala,
-      movimentos: [moves.v1, moves.v2, moves.v3],
-      titulo: `${form.productName} Confortável e Versátil${form.body === 'Plus size' ? ' Plus Size' : ''}`,
+      movimentos: defaultMoves,
+      titulo: defaultTitle,
     };
   })();
 
@@ -238,6 +259,7 @@ export async function runAniaPipeline(
         ? 'Pés calçando o produto em ângulo frontal'
         : 'Em pé de frente, postura natural sem rosto',
       additionalInstructions: form.additionalInstructions,
+      isAniaFootwear: productMode === 'footwear',
       imageModel: form.imageModel || 'seedream_5_0_pro',
       aiProfile,
     });
@@ -283,6 +305,7 @@ export async function runAniaPipeline(
             : 'Em pé de frente, postura natural sem rosto',
           correctionPrompt: autoCorrection,
           additionalInstructions: form.additionalInstructions,
+          isAniaFootwear: productMode === 'footwear',
           imageModel: form.imageModel || 'seedream_5_0_pro',
           aiProfile,
         });
@@ -321,9 +344,10 @@ export async function runAniaPipeline(
   const speechParts = splitFala(speechText, maxCharsPerPart);
 
   const durationSec = form.veoModelMode === 'veo3_omniflash_10s' ? 10 : 8;
-  const videoMoves = planningResult.movimentos && planningResult.movimentos.length >= 3
+  const videoMoves = Array.isArray(planningResult.movimentos) && planningResult.movimentos.length >= 3
     ? planningResult.movimentos
     : [moves.v1, moves.v2, moves.v3];
+  const detalhesTravaText = formatAniaDetalhesTrava(planningResult.detalhes_trava);
 
   const videoPrompts: AniaGeneratedVideoPrompt[] = [
     {
@@ -342,7 +366,7 @@ export async function runAniaPipeline(
         peca: planningResult.peca || form.productName,
         colorName: normalizedColors[0].name,
         fabricDescription: fabricObj.description,
-        detalhes: (planningResult.detalhes_trava || []).join(', ') || 'modelagem e acabamento fiéis',
+        detalhes: detalhesTravaText,
         bolsoFuncional: Boolean(planningResult.bolso_funcional),
         movimento: videoMoves[0] || moves.v1,
         speechPart: speechParts[0] || undefined,
@@ -365,7 +389,7 @@ export async function runAniaPipeline(
         peca: planningResult.peca || form.productName,
         colorName: normalizedColors[1].name,
         fabricDescription: fabricObj.description,
-        detalhes: (planningResult.detalhes_trava || []).join(', ') || 'modelagem e acabamento fiéis',
+        detalhes: detalhesTravaText,
         bolsoFuncional: Boolean(planningResult.bolso_funcional),
         movimento: videoMoves[1] || moves.v2,
         speechPart: speechParts[1] || undefined,
@@ -388,7 +412,7 @@ export async function runAniaPipeline(
         peca: planningResult.peca || form.productName,
         colorName: normalizedColors[2].name,
         fabricDescription: fabricObj.description,
-        detalhes: (planningResult.detalhes_trava || []).join(', ') || 'modelagem e acabamento fiéis',
+        detalhes: detalhesTravaText,
         bolsoFuncional: Boolean(planningResult.bolso_funcional),
         movimento: videoMoves[2] || moves.v3,
         speechPart: speechParts[2] || undefined,
@@ -502,7 +526,8 @@ export async function runAniaPipeline(
         location: scenarioDesc,
         actionDescription: `Mesma pessoa, mesma pose, mesmo quarto e mesmo enquadramento da Imagem 1, alterando exclusivamente a cor do ${form.productName} para ${col.name}`,
         additionalInstructions: form.additionalInstructions,
-      imageModel: form.imageModel || 'seedream_5_0_pro',
+        isAniaFootwear: productMode === 'footwear',
+        imageModel: form.imageModel || 'seedream_5_0_pro',
         aiProfile,
       });
 
@@ -543,6 +568,7 @@ export async function runAniaPipeline(
             actionDescription: `Mesma pessoa, mesma pose, mesmo quarto e mesmo enquadramento da Imagem 1, alterando exclusivamente a cor do ${form.productName} para ${col.name}`,
             correctionPrompt: autoCorrection,
             additionalInstructions: form.additionalInstructions,
+            isAniaFootwear: productMode === 'footwear',
             imageModel: form.imageModel || 'seedream_5_0_pro',
             aiProfile,
           });
@@ -670,7 +696,7 @@ export async function regenerateAniaSingleImage(params: {
         body: form.body,
         colorName: col.name,
         fabricDescription: fabricObj.description,
-        detalhesTrava: result.planning.detalhes_trava,
+        detalhesTrava: normalizeAniaStringList(result.planning?.detalhes_trava),
         scenarioDescription: scenarioDesc,
         additionalInstructions: customCorrection || form.additionalInstructions,
       })
@@ -703,6 +729,7 @@ export async function regenerateAniaSingleImage(params: {
       : (ageMode === 'child' ? `Mesmas mãos em POV da Imagem 1, apresentando o produto infantil na cor ${col.name}` : productMode === 'footwear' ? `Mesma pessoa e pés da Imagem 1, alterando somente o calçado para a cor ${col.name}` : `Mesma modelo e pose da Imagem 1 sem rosto, vestindo a ${result.planning.peca || form.productName} na cor ${col.name}`),
     correctionPrompt: customCorrection,
     additionalInstructions: form.additionalInstructions,
+    isAniaFootwear: productMode === 'footwear',
     imageModel: form.imageModel || 'seedream_5_0_pro',
     aiProfile,
   });
@@ -752,6 +779,7 @@ export async function regenerateAniaSingleImage(params: {
           : (ageMode === 'child' ? `Mesmas mãos em POV da Imagem 1, apresentando o produto infantil na cor ${col.name}` : productMode === 'footwear' ? `Mesma pessoa e pés da Imagem 1, alterando somente o calçado para a cor ${col.name}` : `Mesma modelo e pose da Imagem 1 sem rosto, vestindo a ${result.planning.peca || form.productName} na cor ${col.name}`),
         correctionPrompt: [customCorrection, autoCorrection].filter(Boolean).join('\n\n'),
         additionalInstructions: form.additionalInstructions,
+        isAniaFootwear: productMode === 'footwear',
         imageModel: form.imageModel || 'seedream_5_0_pro',
         aiProfile,
       });

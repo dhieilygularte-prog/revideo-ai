@@ -2,11 +2,175 @@ import {
   AniaCategory,
   AniaGender,
   AniaBody,
+  AniaPlanningResult,
   ProductMode,
   AgeMode,
   PocketState,
+  ScenarioKey,
 } from './types';
 import { FalaItem, getCategoryFramingType } from './aniaLibrary';
+
+const VALID_SCENARIO_KEYS: ReadonlySet<ScenarioKey> = new Set([
+  'home',
+  'gym',
+  'park',
+  'beach',
+  'workshop',
+  'skate',
+  'casual_outdoor',
+  'social_simple',
+  'other',
+]);
+
+function flattenEntryToStrings(entry: unknown): string[] {
+  if (entry === null || entry === undefined) return [];
+  if (typeof entry === 'string') {
+    const trimmed = entry.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed.flatMap(flattenEntryToStrings);
+        }
+      } catch {
+        // segue como texto comum
+      }
+    }
+    return trimmed
+      .split(/[\n;|•]+|,(?!\d)/)
+      .map((part) => part.replace(/^\s*[-*•]+\s*/, '').trim())
+      .filter(Boolean);
+  }
+  if (typeof entry === 'number' || typeof entry === 'boolean') {
+    return [String(entry)];
+  }
+  if (Array.isArray(entry)) {
+    return entry.flatMap(flattenEntryToStrings);
+  }
+  if (typeof entry === 'object') {
+    const out: string[] = [];
+    for (const [k, v] of Object.entries(entry as Record<string, unknown>)) {
+      if (v === null || v === undefined || v === '') continue;
+      if (Array.isArray(v) || typeof v === 'object') {
+        out.push(...flattenEntryToStrings(v));
+      } else {
+        const valStr = String(v).trim();
+        if (!valStr) continue;
+        const isGenericKey = /^(?:\d+|item_?\d*|detalhe_?\d*|detail_?\d*|label|name|text|value|descricao)$/i.test(k);
+        out.push(isGenericKey ? valStr : `${k}: ${valStr}`);
+      }
+    }
+    return out;
+  }
+  return [];
+}
+
+/**
+ * Normalizes `detalhes_trava` (or any string-list field from AI JSON) into `string[]`.
+ */
+export function normalizeAniaStringList(value: unknown, fallback: string[] = []): string[] {
+  const normalized = flattenEntryToStrings(value);
+  return normalized.length > 0 ? normalized : [...fallback];
+}
+
+/**
+ * Formats `detalhes_trava` safely regardless of whether it arrived as an array, string, or object.
+ */
+export function formatAniaDetalhesTrava(
+  value: unknown,
+  fallbackText: string = 'modelagem e acabamento fiéis'
+): string {
+  const list = normalizeAniaStringList(value);
+  return list.length > 0 ? list.join(', ') : fallbackText;
+}
+
+/**
+ * Normalizes `movimentos` from AI JSON into a 3-item `string[]` when possible.
+ */
+export function normalizeAniaMovimentos(value: unknown, fallback: string[] = []): string[] {
+  if (Array.isArray(value)) {
+    const items = value
+      .map((item) => (typeof item === 'string' ? item.trim() : flattenEntryToStrings(item).join(' ').trim()))
+      .filter(Boolean);
+    return items.length >= 3 ? items : [...fallback];
+  }
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const orderedKeys = ['V1', 'v1', '1', 'V2', 'v2', '2', 'V3', 'v3', '3'];
+    const collected: string[] = [];
+    for (const key of orderedKeys) {
+      if (key in obj && obj[key] !== undefined && obj[key] !== null) {
+        const txt = String(obj[key]).trim();
+        if (txt) collected.push(txt);
+      }
+    }
+    if (collected.length >= 3) return collected.slice(0, 3);
+    const values = Object.values(obj)
+      .map((v) => String(v ?? '').trim())
+      .filter(Boolean);
+    return values.length >= 3 ? values.slice(0, 3) : [...fallback];
+  }
+  return [...fallback];
+}
+
+function coerceStringField(value: unknown, fallback: string = ''): string {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed || fallback;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+  return fallback;
+}
+
+/**
+ * Normalizes the `/api/ania-planning` JSON response so array and string fields always have valid runtime types.
+ */
+export function normalizeAniaPlanningData(
+  raw: any,
+  defaults: Partial<AniaPlanningResult> = {}
+): AniaPlanningResult {
+  const rawObj = raw && typeof raw === 'object' ? raw : {};
+  const rawScenario = coerceStringField(rawObj.scenarioKey, defaults.scenarioKey || 'home') as ScenarioKey;
+  const scenarioKey: ScenarioKey = VALID_SCENARIO_KEYS.has(rawScenario)
+    ? rawScenario
+    : (defaults.scenarioKey || 'home');
+
+  const rawProductMode =
+    rawObj.productMode === 'footwear' || rawObj.productMode === 'apparel'
+      ? rawObj.productMode
+      : (defaults.productMode || 'apparel');
+
+  const rawAgeMode =
+    rawObj.ageMode === 'adult' || rawObj.ageMode === 'child' || rawObj.ageMode === 'senior'
+      ? rawObj.ageMode
+      : (defaults.ageMode || 'adult');
+
+  const defaultDetalhes = Array.isArray(defaults.detalhes_trava) ? defaults.detalhes_trava : [];
+  const defaultMovimentos = Array.isArray(defaults.movimentos) ? defaults.movimentos : [];
+
+  return {
+    ...rawObj,
+    categoria: coerceStringField(rawObj.categoria, defaults.categoria || 'AUTO') as AniaCategory,
+    peca: coerceStringField(rawObj.peca, defaults.peca || ''),
+    productMode: rawProductMode,
+    ageMode: rawAgeMode,
+    scenarioKey,
+    tecido: coerceStringField(rawObj.tecido, defaults.tecido || ''),
+    estica: typeof rawObj.estica === 'boolean' ? rawObj.estica : Boolean(defaults.estica),
+    detalhes_trava: normalizeAniaStringList(rawObj.detalhes_trava, defaultDetalhes),
+    bolso_funcional:
+      typeof rawObj.bolso_funcional === 'boolean'
+        ? rawObj.bolso_funcional
+        : Boolean(defaults.bolso_funcional),
+    fala_id: coerceStringField(rawObj.fala_id, defaults.fala_id || ''),
+    fala: coerceStringField(rawObj.fala, defaults.fala || ''),
+    movimentos: normalizeAniaMovimentos(rawObj.movimentos, defaultMovimentos),
+    titulo: coerceStringField(rawObj.titulo, defaults.titulo || ''),
+  };
+}
 
 // ─── 1. PROMPT IMAGEM 1 ─────────────────────────────────────────────────────
 export function buildAniaImage1Prompt(params: {
@@ -99,10 +263,10 @@ export function buildAniaImage1Prompt(params: {
         : '\nPARTE SUPERIOR: camiseta básica neutra combinando com a peça inferior.'
       : '';
 
-  const detalhesList =
-    detalhesTrava && detalhesTrava.length > 0
-      ? detalhesTrava.join(', ')
-      : 'modelagem fiel, costuras, cós, solado e caimento exatamente como na foto enviada';
+  const detalhesList = formatAniaDetalhesTrava(
+    detalhesTrava,
+    'modelagem fiel, costuras, cós, solado e caimento exatamente como na foto enviada'
+  );
 
   const ambienteDesc = additionalInstructions && /quarto|sala|praia|rua|academia|est[uú]dio|espelho|varanda|banheiro|cozinha|cen[aá]rio/i.test(additionalInstructions)
     ? `${scenarioDescription || ''}. Detalhes do ambiente: ${additionalInstructions.trim()}`
@@ -246,8 +410,26 @@ a PRIMEIRA imagem permanece visualmente igual, mudando exclusivamente o produto 
 export function buildAniaPlanningSystemPrompt(): string {
   return `Você é o diretor de vídeos e criativos de alta conversão do Método Ania para TikTok Shop. Analise o produto e dados e devolva SOMENTE um JSON estruturado com os campos solicitados.
 
+FORMATO OBRIGATÓRIO DO JSON:
+{
+  "categoria": "SHORT_SAIA | BERMUDA_SHORT | CALCA | SAIA | VESTIDO | PIJAMA_CAMISOLA | CONJUNTO | BLUSA | MACACAO | CALCADO | AUTO",
+  "peca": "substantivo curto em minúsculas (ex: pijama, calca, bermuda, tenis, sandalia, vestido)",
+  "productMode": "apparel | footwear",
+  "ageMode": "adult | child | senior",
+  "scenarioKey": "home | gym | park | beach | workshop | skate | casual_outdoor | social_simple | other",
+  "tecido": "string com material ou tecido real",
+  "estica": false,
+  "detalhes_trava": ["detalhe real 1", "detalhe real 2"],
+  "bolso_funcional": false,
+  "fala_id": "id da fala escolhida",
+  "fala": "string com a fala comercial adaptada",
+  "movimentos": ["sequência V1", "sequência V2", "sequência V3"],
+  "titulo": "título comercial claro de até 100 caracteres"
+}
+
 REGRAS CRÍTICAS:
-- Fidelidade total ao produto: liste em "detalhes_trava" só detalhes reais visíveis ou informados.
+- Fidelidade total ao produto: liste em "detalhes_trava" (SEMPRE um array JSON de strings, ex: ["solado tratorado", "cabedal fosco"]) só detalhes reais visíveis ou informados.
+- "movimentos": SEMPRE um array JSON com exatamente 3 strings [V1, V2, V3].
 - "estica": obedeça o valor enviado.
 - "productMode": "apparel" ou "footwear".
 - "ageMode": "adult", "child" ou "senior".
