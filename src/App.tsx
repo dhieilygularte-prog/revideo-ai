@@ -26,6 +26,7 @@ import { ProdutoFormState, ProdutoResultState } from './produto/types';
 import { Produtos2Form } from './produtos2/Produtos2Form';
 import { Produtos2FormState, Produtos2ResultState } from './produtos2/types';
 import { AnaMariaFormState, AnaMariaResultState, AnaMariaTheme } from './anamaria/types';
+import { CalcadosFormState, CalcadosResultState } from './calcados/types';
 import { AIProfile } from './config/aiProfiles';
 
 const VideoInputCard = lazy(() =>
@@ -82,17 +83,26 @@ const AnaMariaResults = lazy(() =>
 const AnaMariaHistoryModal = lazy(() =>
   import('./anamaria/AnaMariaHistoryModal').then((m) => ({ default: m.AnaMariaHistoryModal }))
 );
+const CalcadosForm = lazy(() =>
+  import('./calcados/CalcadosForm').then((m) => ({ default: m.CalcadosForm }))
+);
+const CalcadosResults = lazy(() =>
+  import('./calcados/CalcadosResults').then((m) => ({ default: m.CalcadosResults }))
+);
+const CalcadosHistoryModal = lazy(() =>
+  import('./calcados/CalcadosHistoryModal').then((m) => ({ default: m.CalcadosHistoryModal }))
+);
 
 export default function App() {
-  // Mode Selection State ('anamaria' default por padrão no APP ao entrar, opções: 'produtos2' | 'ania' | 'clone' | 'produto' | 'anamaria')
-  const [appMode, setAppMode] = useState<'produtos2' | 'ania' | 'clone' | 'produto' | 'anamaria'>('anamaria');
+  // Mode Selection State ('anamaria' default por padrão no APP ao entrar, opções: 'produtos2' | 'ania' | 'clone' | 'produto' | 'anamaria' | 'calcados')
+  const [appMode, setAppMode] = useState<'produtos2' | 'ania' | 'clone' | 'produto' | 'anamaria' | 'calcados'>('anamaria');
 
   // AI Profile Selection State ('openai' default no modo clonagem)
   const [aiProfile, setAiProfile] = useState<AIProfile>('openai');
 
-  const handleModeChange = (newMode: 'produtos2' | 'ania' | 'clone' | 'produto' | 'anamaria') => {
+  const handleModeChange = (newMode: 'produtos2' | 'ania' | 'clone' | 'produto' | 'anamaria' | 'calcados') => {
     setAppMode(newMode);
-    if (newMode === 'clone' || newMode === 'anamaria') {
+    if (newMode === 'clone' || newMode === 'anamaria' || newMode === 'calcados') {
       setAiProfile('openai');
     }
   };
@@ -244,6 +254,44 @@ export default function App() {
   });
 
   const [anaMariaResult, setAnaMariaResult] = useState<AnaMariaResultState | null>(null);
+
+  // Modo Calçados State
+  const [calcadosPage, setCalcadosPage] = useState<'form' | 'results'>('form');
+  const [isProcessingCalcados, setIsProcessingCalcados] = useState(false);
+  const [calcadosProgressPercent, setCalcadosProgressPercent] = useState(0);
+  const [calcadosStatusMessage, setCalcadosStatusMessage] = useState('');
+  const [calcadosErrorMessage, setCalcadosErrorMessage] = useState<string | null>(null);
+  const [isCalcadosHistoryOpen, setIsCalcadosHistoryOpen] = useState(false);
+
+  const [calcadosForm, setCalcadosForm] = useState<CalcadosFormState>({
+    productInfo: '',
+    materialType: '',
+    isMaterialTypeApproved: false,
+    selectedClothingOption: 'calca_jeans',
+    customClothingText: '',
+    isClothingTypeApproved: false,
+    productName: '',
+    isProductNameApproved: false,
+    referencePhotos: [],
+    extraColorPhotos: [],
+    influencer: 'Homem',
+    isInfluencerApproved: false,
+    bodyType: 'normal',
+    presentationMode: 'pov',
+    selectedMasterId: 'pov_calcado_11k',
+    isManualMasterSelection: false,
+    selectedScenarioId: undefined,
+    selectedScenarioNumber: undefined,
+    selectedScenarioUrl: undefined,
+    sameModelForAllColors: false,
+    sameScenarioForAllColors: false,
+    generateOneColorAtATime: false,
+    ultraRealism: false,
+    additionalInstructions: '',
+    imageModel: 'openai',
+    videoPromptLimit: 'unlimited',
+  });
+  const [calcadosResult, setCalcadosResult] = useState<CalcadosResultState | null>(null);
 
   // Video Reference State (Modo Clonagem)
   const [videoData, setVideoData] = useState<ReferenceVideoData | null>(null);
@@ -1368,6 +1416,96 @@ export default function App() {
     });
   };
 
+  // ─── MODO CALÇADOS HANDLERS ───────────────────────────────────────────────
+  const handleStartCalcados = async () => {
+    const totalCalcadosPhotos =
+      (calcadosForm.referencePhotos?.length || 0) + (calcadosForm.extraColorPhotos?.length || 0);
+    if (totalCalcadosPhotos === 0) {
+      alert('Adicione ao menos 1 foto do calçado antes de gerar.');
+      return;
+    }
+    if (!calcadosForm.productInfo?.trim()) {
+      alert('Preencha as Informações do Produto antes de gerar.');
+      return;
+    }
+
+    setIsProcessingCalcados(true);
+    setCalcadosProgressPercent(5);
+    setCalcadosStatusMessage('Iniciando criação para Modo Calçados...');
+    setCalcadosErrorMessage(null);
+
+    try {
+      const { runCalcadosPipeline } = await import('./calcados/calcadosPipeline');
+      const result = await runCalcadosPipeline({
+        form: calcadosForm,
+        aiProfile,
+        callbacks: {
+          onProgress: (msg, pct) => {
+            setCalcadosStatusMessage(msg);
+            setCalcadosProgressPercent(pct);
+          },
+          onStatusMessage: (msg) => setCalcadosStatusMessage(msg),
+        },
+      });
+      setCalcadosResult(result);
+      setCalcadosPage('results');
+      playCompletionSound();
+    } catch (err: any) {
+      console.error('Erro no Modo Calçados:', err);
+      setCalcadosErrorMessage(err?.message || 'Erro ao gerar criativo de calçados.');
+    } finally {
+      setIsProcessingCalcados(false);
+    }
+  };
+
+  const handleResetCalcadosForm = () => {
+    setCalcadosForm({
+      productLink: '',
+      productCode: '',
+      productVideoUrl: '',
+      productInfo: '',
+      materialType: '',
+      isMaterialTypeApproved: false,
+      selectedClothingOption: 'calca_jeans',
+      customClothingText: '',
+      isClothingTypeApproved: false,
+      productName: '',
+      isProductNameApproved: false,
+      referencePhotos: [],
+      extraColorPhotos: [],
+      influencer: 'Homem',
+      isInfluencerApproved: false,
+      bodyType: 'normal',
+      presentationMode: 'pov',
+      selectedMasterId: 'pov_calcado_11k',
+      isManualMasterSelection: false,
+      selectedScenarioId: undefined,
+      selectedScenarioNumber: undefined,
+      selectedScenarioUrl: undefined,
+      sameModelForAllColors: false,
+      sameScenarioForAllColors: false,
+      generateOneColorAtATime: false,
+      ultraRealism: false,
+      additionalInstructions: '',
+      imageModel: 'openai',
+      videoPromptLimit: 'unlimited',
+    });
+    setCalcadosResult(null);
+    setCalcadosPage('form');
+    setCalcadosErrorMessage(null);
+  };
+
+  const handleContinueCalcadosProduct = () => {
+    setCalcadosForm((prev) => ({
+      ...prev,
+      selectedScenarioId: undefined,
+      selectedScenarioNumber: undefined,
+      selectedScenarioUrl: undefined,
+    }));
+    setCalcadosPage('form');
+    setCalcadosErrorMessage(null);
+  };
+
   // ─── MODO ANA MARIA HANDLERS ──────────────────────────────────────────────
   const handleStartAnaMaria = async () => {
     if (!anaMariaForm.productInfo?.trim()) {
@@ -2131,9 +2269,46 @@ export default function App() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
         <Suspense fallback={null}>
         {/* ========================================================================= */}
-        {/* MODO ANA MARIA VIEW                                                       */}
+        {/* MODO CALÇADOS VIEW                                                        */}
         {/* ========================================================================= */}
-        {appMode === 'anamaria' ? (
+        {appMode === 'calcados' ? (
+          <div className="space-y-6">
+            {calcadosErrorMessage && (
+              <div className="p-4 bg-rose-500/10 border border-rose-500/30 rounded-2xl text-xs text-rose-300 flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-bold text-sm">Aviso no Processamento (Modo Calçados):</p>
+                  <p className="text-rose-200/90 leading-relaxed">{calcadosErrorMessage}</p>
+                </div>
+              </div>
+            )}
+
+            {!calcadosResult || calcadosPage === 'form' ? (
+              <CalcadosForm
+                form={calcadosForm}
+                onChange={setCalcadosForm}
+                onSubmit={handleStartCalcados}
+                isProcessing={isProcessingCalcados}
+                progressPercent={calcadosProgressPercent}
+                statusMessage={calcadosStatusMessage}
+                hasExistingResult={Boolean(calcadosResult)}
+                onGoToResults={() => setCalcadosPage('results')}
+                onOpenHistory={() => setIsCalcadosHistoryOpen(true)}
+              />
+            ) : (
+              <CalcadosResults
+                result={calcadosResult}
+                onUpdateResult={setCalcadosResult}
+                onBackToForm={() => setCalcadosPage('form')}
+                onCreateNew={handleResetCalcadosForm}
+                onContinueProduct={handleContinueCalcadosProduct}
+                onOpenHistory={() => setIsCalcadosHistoryOpen(true)}
+                onOpenPreviewModal={(url, title) => setPreviewModal({ isOpen: true, url, title })}
+                aiProfile={aiProfile}
+              />
+            )}
+          </div>
+        ) : appMode === 'anamaria' ? (
           <div className="space-y-6">
             {anaMariaErrorMessage && (
               <div className="p-4 bg-rose-500/10 border border-rose-500/30 rounded-2xl text-xs text-rose-300 flex items-start gap-3">
@@ -2575,6 +2750,48 @@ export default function App() {
             isOpen={isHistoryOpen}
             onClose={() => setIsHistoryOpen(false)}
             onSelectCreative={handleReopenFromHistory}
+            onOpenPreview={(url, title) => setPreviewModal({ isOpen: true, url, title })}
+          />
+        )}
+        {isCalcadosHistoryOpen && (
+          <CalcadosHistoryModal
+            isOpen={isCalcadosHistoryOpen}
+            onClose={() => setIsCalcadosHistoryOpen(false)}
+            onSelectCreative={(item) => {
+              setCalcadosResult(item);
+              setCalcadosForm({
+                productLink: item.productLink || '',
+                productCode: item.productCode || '',
+                productVideoUrl: item.productVideoUrl || '',
+                productInfo: item.productInfo || '',
+                materialType: item.materialType || '',
+                isMaterialTypeApproved: Boolean(item.materialType?.trim()),
+                selectedClothingOption: item.selectedClothingOption || 'calca_jeans',
+                customClothingText: item.customClothingText || '',
+                isClothingTypeApproved: Boolean(item.selectedClothingOption),
+                productName: item.productName,
+                isProductNameApproved: Boolean(item.productName?.trim()),
+                referencePhotos: item.referencePhotos,
+                extraColorPhotos: item.extraColorPhotos || [],
+                influencer: item.influencer,
+                isInfluencerApproved: Boolean(item.influencer),
+                bodyType: item.bodyType,
+                presentationMode: item.presentationMode || 'pov',
+                selectedMasterId: item.selectedMasterId || 'pov_calcado_11k',
+                additionalInstructions: item.additionalInstructions,
+                imageModel: item.imageModel === 'seedream_5_0_pro' ? 'seedream_5_0_pro' : 'openai',
+                videoPromptLimit: item.videoPromptLimit,
+                selectedScenarioId: item.selectedScenarioId,
+                selectedScenarioNumber: item.selectedScenarioNumber,
+                selectedScenarioUrl: item.selectedScenarioUrl,
+                sameModelForAllColors: Boolean(item.sameModelForAllColors),
+                sameScenarioForAllColors: Boolean(item.sameScenarioForAllColors),
+                generateOneColorAtATime: Boolean(item.generateOneColorAtATime),
+                ultraRealism: Boolean(item.ultraRealism),
+              });
+              setCalcadosPage('results');
+              setIsCalcadosHistoryOpen(false);
+            }}
             onOpenPreview={(url, title) => setPreviewModal({ isOpen: true, url, title })}
           />
         )}

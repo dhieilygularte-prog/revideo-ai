@@ -1392,14 +1392,60 @@ function resolveMaleSpecificHeadline(combinedNorm: string): string | null {
   return null;
 }
 
-function resolveMaleHashtags(combinedNorm: string): string {
+function resolveMaleCalcaTag(normName: string, combinedNorm: string): string {
+  const detectFrom = (text: string): string | null => {
+    if (/\btatic[oa]s?\b/i.test(text)) return '#calcatatica';
+    if (/\bcargo\b/i.test(text)) return '#calcacargo';
+    if (/\bjeans\b/i.test(text)) return '#calcajeans';
+    if (/\b(social|alfaiataria)\b/i.test(text)) return '#calcasocial';
+    if (/\bjogger\b/i.test(text)) return '#calcajogger';
+    if (/\b(moletom|moletinho)\b/i.test(text)) return '#calcamoletom';
+    return null;
+  };
+  return detectFrom(normName) || detectFrom(combinedNorm) || '#calcamasculina';
+}
+
+function resolveMaleHashtags(
+  combinedNorm: string,
+  category?: ProductCategoryGroup,
+  normName = ''
+): string {
+  if (category === 'conjunto' || category === 'conjunto_fitness') {
+    return '#modamasculina #conjuntomasculino #fypシ';
+  }
+  if (category === 'calca') {
+    return `#modamasculina ${resolveMaleCalcaTag(normName, combinedNorm)} #fypシ`;
+  }
+  if (category === 'bermuda_shorts') {
+    const tag = /\bbermuda(s)?\b/i.test(normName || combinedNorm)
+      ? '#bermudamasculina'
+      : '#shortmasculino';
+    return `#modamasculina ${tag} #fypシ`;
+  }
+  if (category === 'jaqueta_casaco') {
+    const src = normName || combinedNorm;
+    const tag = /\bjaqueta\b/i.test(src)
+      ? '#jaquetamasculina'
+      : /\bblazer\b/i.test(src)
+      ? '#blazermasculino'
+      : '#casacomasculino';
+    return `#modamasculina ${tag} #fypシ`;
+  }
+  if (category === 'blusa_camiseta') {
+    return '#modamasculina #camisamasculina #fypシ';
+  }
+
   if (/\b(conjunto|conjuntinho|conjuntos)\b/i.test(combinedNorm)) {
     return '#modamasculina #conjuntomasculino #fypシ';
   }
-  if (/\b(camisa|camisas|camiseta|camisetas|polo|regata|t-shirt|tshirt)\b/i.test(combinedNorm)) {
-    return '#modamasculina #camisamasculina #fypシ';
+  if (/\b(calca|calcas)\b/i.test(combinedNorm)) {
+    return `#modamasculina ${resolveMaleCalcaTag(normName, combinedNorm)} #fypシ`;
   }
-  if (/\bcalca\b/i.test(combinedNorm)) {
+  if (/\b(bermuda|bermudas|short|shorts)\b/i.test(combinedNorm)) {
+    const tag = /\bbermuda(s)?\b/i.test(combinedNorm) ? '#bermudamasculina' : '#shortmasculino';
+    return `#modamasculina ${tag} #fypシ`;
+  }
+  if (/\b(camisa|camisas|camiseta|camisetas|polo|regata|t-shirt|tshirt)\b/i.test(combinedNorm)) {
     return '#modamasculina #camisamasculina #fypシ';
   }
   return '#modamasculina #achadinhos #fypシ';
@@ -1494,7 +1540,7 @@ export function resolveHeadlineAndHashtags(params: {
   }
 
   if (params.influencer === 'Homem') {
-    tagsOnly = resolveMaleHashtags(combined);
+    tagsOnly = resolveMaleHashtags(combined, category, normName);
   }
 
   // Busca uma entrada correspondente no banco legado para manter retrocompatibilidade

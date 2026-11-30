@@ -45,6 +45,10 @@ export interface GenerateSceneImageParams {
   preserveLocation?: boolean;
   scenarioPhotoBase64?: string;
   isAnaMariaMode?: boolean;
+  isCalcadosMode?: boolean;
+  hasVisibleFeet?: boolean;
+  clothingDescription?: string;
+  influencer?: 'Mulher' | 'Homem';
   isAniaFootwear?: boolean;
   presentationMode?: string;
   selectedMasterId?: string;
@@ -71,6 +75,7 @@ export interface AuditFidelityParams {
   role?: string;
   productInfo?: string;
   fabricType?: string;
+  isCalcadosMode?: boolean;
 }
 
 export interface AuditFidelityResultResponse {

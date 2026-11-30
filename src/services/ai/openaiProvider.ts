@@ -566,6 +566,10 @@ Retorne estritamente um JSON estruturado:
       referenceFrameBase64,
       scenarioPhotoBase64,
       isAnaMariaMode = false,
+      isCalcadosMode = false,
+      hasVisibleFeet = false,
+      clothingDescription = '',
+      influencer,
       isAniaFootwear = false,
       presentationMode,
       selectedMasterId,
@@ -954,6 +958,29 @@ ${framingSection}
 
 ${cleanPrompt}`;
         }
+      } else if (isCalcadosMode && scenarioPhotoBase64) {
+        const refRange = imageFiles.length > 2 ? `Reference Image(s) 2 to ${imageFiles.length}` : 'Reference Image 2';
+        const isFemaleCalc = influencer === 'Mulher';
+        const isPlusCalc = bodyType === 'plus_size';
+        const handsDesc = isFemaleCalc
+          ? isPlusCalc
+            ? 'natural adult Brazilian woman hands and forearms with fuller plus-size proportions'
+            : 'natural adult Brazilian woman hands and forearms with slim feminine wrists'
+          : isPlusCalc
+          ? 'natural adult Brazilian man hands and forearms with fuller plus-size build'
+          : 'natural adult Brazilian man hands and forearms';
+        const feetAndPantsRule = hasVisibleFeet
+          ? `3. VISIBLE FEET & LEGS IN REFERENCE IMAGE 1: Look at the bottom/sides of Reference Image 1 — a pair of shoes on human legs/feet is visible! You MUST replace BOTH shoes on the left and right feet so they match ${refRange} 100% identically, AND replace the visible pants/lower garment on the legs to wear: ${clothingDescription || 'clean stylish jeans/trousers fitting the footwear'} (${isFemaleCalc ? 'Brazilian woman' : 'Brazilian man'}, ${isPlusCalc ? 'plus-size' : 'regular'} build).`
+          : '3. COUNTERTOP / BOX COMPANION SHOE: Replace BOTH the foreground shoe held in hand(s) AND the companion second shoe resting on the table/counter/box so BOTH match the uploaded footwear 1:1.';
+        effectivePrompt = `[STRICT SURGICAL FOOTWEAR SHOWCASE SWAP — MODO CALÇADOS]:
+You are editing the base showcase photograph (Reference Image 1) to feature the EXACT footwear product shown in ${refRange}.
+1. KEEP REFERENCE IMAGE 1 ENVIRONMENT 100% INTACT: Preserve the exact room/store/wooden or marble countertop, decorative props, open box, tissue paper, ambient lighting, camera framing, and perspective from Reference Image 1.
+2. REPLACE ALL VISIBLE FOOTWEAR WITH ${refRange.toUpperCase()} 1:1: Swap EVERY single shoe visible in Reference Image 1 so it matches ${refRange} in exact silhouette, shaft height, toe shape, upper material${fabricSpec.hasInfo ? ` (${fabricSpec.compactLineEn})` : ''}, stitching lines, eyelets/laces/side elastic/zippers, midsole welt, lugged/smooth sole, and logos/emblems. Ignore any person/floor/shelf inside ${refRange}.
+${feetAndPantsRule}
+4. HANDS COHERENCE: Naturally adapt visible holding hand(s)/wrist(s) to ${handsDesc}, keeping realistic grip and natural lighting/contact shadows. Zero extra fingers or warped skin.
+${isUltraRealismEnabled ? '5. ULTRA REALISM: Raw candid smartphone optical clarity, genuine leather/suede/mesh micro-texture, natural ambient reflections, zero plastic AI smoothness.' : ''}
+
+${cleanPrompt}`;
       }
 
       // Se temos referência de modelo mestre:
@@ -1129,7 +1156,7 @@ Preserve fielmente qualquer logomarca, estampa ou acabamento original da peça. 
 
       // Se temos arquivo de imagem de base válido para edição, usamos client.images.edit
       if (baseImageFile) {
-        const editImageInput: any = ((isAnaMariaGallery3Img || isAnaMariaModel2Img || (isAnaMariaMode && scenarioPhotoBase64)) && imageFiles.length > 1)
+        const editImageInput: any = ((isAnaMariaGallery3Img || isAnaMariaModel2Img || (isAnaMariaMode && scenarioPhotoBase64) || (isCalcadosMode && scenarioPhotoBase64)) && imageFiles.length > 1)
           ? imageFiles
           : (referenceFrameBase64
             ? baseImageFile
@@ -1293,6 +1320,7 @@ Preserve fielmente qualquer logomarca, estampa ou acabamento original da peça. 
       role = 'Imagem 1',
       productInfo = '',
       fabricType = '',
+      isCalcadosMode = false,
     } = params;
 
     const client = this.getClient();
@@ -1312,7 +1340,32 @@ Preserve fielmente qualquer logomarca, estampa ou acabamento original da peça. 
     ]);
 
     // Prompt de sistema 100% ESTÁTICO para maximizar acertos de OpenAI Automatic Prompt Caching entre cores e retries
-    const staticAuditSystemPrompt = `Você é o Auditor Fiscal de Fidelidade de Produtos para o TikTok Shop.
+    const staticAuditSystemPrompt = isCalcadosMode
+      ? `Você é o Auditor Fiscal de Fidelidade de Calçados para o TikTok Shop.
+Compare EXCLUSIVAMENTE o CALÇADO anunciado na imagem gerada (na mão, sobre o balcão/caixa e eventuais pés calçados) com a(s) foto(s) de referência real(is) do calçado.
+REGRAS DE AVALIAÇÃO:
+1. Ignore a decoração da loja, mesa, caixa, parede, janela, calça e mãos (exceto consistência visual do próprio calçado). Avalie APENAS a fidelidade 1:1 do calçado.
+2. Avalie estes 6 micro-itens com nota real de 0 a 100 em "criteriaScores":
+   - "color" (Cor do Calçado): cor predominante do cabedal, costuras e vira/solado comparados à referência.
+   - "length" (Formato e Cano): formato geral, altura do cano/gola e proporções do calçado comparados à referência.
+   - "texture" (Material e Textura): acabamento real do cabedal (couro, camurça, nobuck, mesh, lona, ripstop, sintético) fiel à referência e às informações do produto.
+   - "drape" (Solado e Bico): formato do bico, salto, entressola, vira/costura da sola e desenho tratorado/liso idênticos à referência.
+   - "details" (Detalhes e Logos): cadarços, ilhoses, elásticos laterais, zíperes, bordados, etiquetas e logotipos fiéis à referência (sem inventar fivelas ou trocar marca).
+   - "seams" (Consistência na Cena): se o mesmo calçado aparece mais de uma vez na cena (ex.: segurado na mão + segundo pé no balcão/caixa + pés calçados), todos DEVEM representar o mesmo par idêntico.
+3. VERDE >= 90 ("green"), AMARELO 70-89 ("yellow"), VERMELHO < 70 ("red").
+4. Se score < 90 ou algum sub-item < 90, preencha "issues" (1-2 frases curtas em português) e "correctionPrompt" (instrução direta em português).
+Retorne estritamente JSON:
+{
+  "showsBackView": false,
+  "score": number,
+  "lengthScore": number,
+  "criteriaScores": { "color": number, "length": number, "texture": number, "drape": number, "details": number, "seams": number },
+  "status": "green" | "yellow" | "red",
+  "label": string,
+  "issues": string[],
+  "correctionPrompt": string
+}`
+      : `Você é o Auditor Fiscal de Fidelidade de Produtos para o TikTok Shop.
 Compare EXCLUSIVAMENTE a peça/produto anunciado na imagem gerada com a(s) foto(s) de referência real(is) do produto.
 REGRAS DE AVALIAÇÃO:
 1. Ignore o cenário, paredes, piso, espelho, iluminação, rosto/queixo/cabelo/corpo da modelo, tatuagens e peças complementares ou calçados que não fazem parte do produto da referência (exceto quando o próprio produto for um calçado). Avalie APENAS a peça anunciada.

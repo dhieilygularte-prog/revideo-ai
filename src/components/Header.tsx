@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Sliders, Film, ChevronDown, Check, X, Package, Flame, Gem, Palette } from 'lucide-react';
+import { Sparkles, Sliders, Film, ChevronDown, Check, X, Package, Flame, Gem, Palette, Footprints } from 'lucide-react';
 import { TokenCostBadge } from './TokenCostBadge';
 import { TokenUsageStats } from '../types';
 import { AIProfile, AI_PROFILES } from '../config/aiProfiles';
@@ -7,8 +7,8 @@ import { AnaMariaTheme } from '../anamaria/types';
 
 interface HeaderProps {
   tokenStats?: TokenUsageStats;
-  mode?: 'produtos2' | 'ania' | 'clone' | 'produto' | 'anamaria';
-  onModeChange?: (mode: 'produtos2' | 'ania' | 'clone' | 'produto' | 'anamaria') => void;
+  mode?: 'produtos2' | 'ania' | 'clone' | 'produto' | 'anamaria' | 'calcados';
+  onModeChange?: (mode: 'produtos2' | 'ania' | 'clone' | 'produto' | 'anamaria' | 'calcados') => void;
   aiProfile?: AIProfile;
   onAIProfileChange?: (profile: AIProfile) => void;
   anaMariaTheme?: AnaMariaTheme;
@@ -87,6 +87,19 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Sparkles className="w-3.5 h-3.5 text-sky-300" />
               <span>Modo Ana Maria</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onModeChange('calcados')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                mode === 'calcados'
+                  ? 'bg-gradient-to-r from-emerald-600 to-green-700 text-white shadow-md border border-emerald-400/50 font-black ring-2 ring-emerald-400/30'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Footprints className="w-3.5 h-3.5 text-emerald-300" />
+              <span>Modo Calçados</span>
             </button>
 
             <button

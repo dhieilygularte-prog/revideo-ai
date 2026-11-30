@@ -2042,6 +2042,10 @@ Retorne estritamente um JSON estruturado:
       referenceFrameBase64,
       scenarioPhotoBase64,
       isAnaMariaMode = false,
+      isCalcadosMode = false,
+      hasVisibleFeet = false,
+      clothingDescription = "",
+      influencer,
       isAniaFootwear = false,
       presentationMode,
       selectedMasterId,
@@ -2324,6 +2328,21 @@ ${framingSection}
 
 ${cleanPrompt}`;
         }
+      } else if (isCalcadosMode && scenarioPhotoBase64) {
+        const refRange = imageFiles.length > 2 ? `Reference Image(s) 2 to ${imageFiles.length}` : "Reference Image 2";
+        const isFemaleCalc = influencer === "Mulher";
+        const isPlusCalc = bodyType === "plus_size";
+        const handsDesc = isFemaleCalc ? isPlusCalc ? "natural adult Brazilian woman hands and forearms with fuller plus-size proportions" : "natural adult Brazilian woman hands and forearms with slim feminine wrists" : isPlusCalc ? "natural adult Brazilian man hands and forearms with fuller plus-size build" : "natural adult Brazilian man hands and forearms";
+        const feetAndPantsRule = hasVisibleFeet ? `3. VISIBLE FEET & LEGS IN REFERENCE IMAGE 1: Look at the bottom/sides of Reference Image 1 \u2014 a pair of shoes on human legs/feet is visible! You MUST replace BOTH shoes on the left and right feet so they match ${refRange} 100% identically, AND replace the visible pants/lower garment on the legs to wear: ${clothingDescription || "clean stylish jeans/trousers fitting the footwear"} (${isFemaleCalc ? "Brazilian woman" : "Brazilian man"}, ${isPlusCalc ? "plus-size" : "regular"} build).` : "3. COUNTERTOP / BOX COMPANION SHOE: Replace BOTH the foreground shoe held in hand(s) AND the companion second shoe resting on the table/counter/box so BOTH match the uploaded footwear 1:1.";
+        effectivePrompt = `[STRICT SURGICAL FOOTWEAR SHOWCASE SWAP \u2014 MODO CAL\xC7ADOS]:
+You are editing the base showcase photograph (Reference Image 1) to feature the EXACT footwear product shown in ${refRange}.
+1. KEEP REFERENCE IMAGE 1 ENVIRONMENT 100% INTACT: Preserve the exact room/store/wooden or marble countertop, decorative props, open box, tissue paper, ambient lighting, camera framing, and perspective from Reference Image 1.
+2. REPLACE ALL VISIBLE FOOTWEAR WITH ${refRange.toUpperCase()} 1:1: Swap EVERY single shoe visible in Reference Image 1 so it matches ${refRange} in exact silhouette, shaft height, toe shape, upper material${fabricSpec.hasInfo ? ` (${fabricSpec.compactLineEn})` : ""}, stitching lines, eyelets/laces/side elastic/zippers, midsole welt, lugged/smooth sole, and logos/emblems. Ignore any person/floor/shelf inside ${refRange}.
+${feetAndPantsRule}
+4. HANDS COHERENCE: Naturally adapt visible holding hand(s)/wrist(s) to ${handsDesc}, keeping realistic grip and natural lighting/contact shadows. Zero extra fingers or warped skin.
+${isUltraRealismEnabled ? "5. ULTRA REALISM: Raw candid smartphone optical clarity, genuine leather/suede/mesh micro-texture, natural ambient reflections, zero plastic AI smoothness." : ""}
+
+${cleanPrompt}`;
       }
       if (modelReferenceBase64 && !isCloneMode && !isStoryboardGrid && !isAnaMariaGallery3Img && !isAnaMariaModel2Img) {
         baseImageFile = await toImageFile(modelReferenceBase64, "imagem_1_base");
@@ -2468,7 +2487,7 @@ ${ultraRealismFullOpenAI}`;
       }
       effectivePrompt = sanitizePromptForOpenAISafety(effectivePrompt);
       if (baseImageFile) {
-        const editImageInput = (isAnaMariaGallery3Img || isAnaMariaModel2Img || isAnaMariaMode && scenarioPhotoBase64) && imageFiles.length > 1 ? imageFiles : referenceFrameBase64 ? baseImageFile : !modelReferenceBase64 && imageFiles.length > 1 ? imageFiles : baseImageFile;
+        const editImageInput = (isAnaMariaGallery3Img || isAnaMariaModel2Img || isAnaMariaMode && scenarioPhotoBase64 || isCalcadosMode && scenarioPhotoBase64) && imageFiles.length > 1 ? imageFiles : referenceFrameBase64 ? baseImageFile : !modelReferenceBase64 && imageFiles.length > 1 ? imageFiles : baseImageFile;
         let editResponse;
         let usedSize = chosenImageSize;
         try {
@@ -2611,7 +2630,8 @@ ${ultraRealismFullOpenAI}`;
       variationName = "Varia\xC3\xA7\xC3\xA3o 1",
       role = "Imagem 1",
       productInfo = "",
-      fabricType = ""
+      fabricType = "",
+      isCalcadosMode = false
     } = params;
     const client = this.getClient();
     const fabricSpec = analyzeAnaMariaProductInfo(productInfo, fabricType);
@@ -2626,7 +2646,30 @@ ${ultraRealismFullOpenAI}`;
       optimizeImageDataUriForVision(generatedImageBase64, "high"),
       ...primaryRefs.map((ref, idx) => optimizeImageDataUriForVision(ref, idx === 0 ? "high" : "low"))
     ]);
-    const staticAuditSystemPrompt = `Voc\xEA \xE9 o Auditor Fiscal de Fidelidade de Produtos para o TikTok Shop.
+    const staticAuditSystemPrompt = isCalcadosMode ? `Voc\xEA \xE9 o Auditor Fiscal de Fidelidade de Cal\xE7ados para o TikTok Shop.
+Compare EXCLUSIVAMENTE o CAL\xC7ADO anunciado na imagem gerada (na m\xE3o, sobre o balc\xE3o/caixa e eventuais p\xE9s cal\xE7ados) com a(s) foto(s) de refer\xEAncia real(is) do cal\xE7ado.
+REGRAS DE AVALIA\xC7\xC3O:
+1. Ignore a decora\xE7\xE3o da loja, mesa, caixa, parede, janela, cal\xE7a e m\xE3os (exceto consist\xEAncia visual do pr\xF3prio cal\xE7ado). Avalie APENAS a fidelidade 1:1 do cal\xE7ado.
+2. Avalie estes 6 micro-itens com nota real de 0 a 100 em "criteriaScores":
+   - "color" (Cor do Cal\xE7ado): cor predominante do cabedal, costuras e vira/solado comparados \xE0 refer\xEAncia.
+   - "length" (Formato e Cano): formato geral, altura do cano/gola e propor\xE7\xF5es do cal\xE7ado comparados \xE0 refer\xEAncia.
+   - "texture" (Material e Textura): acabamento real do cabedal (couro, camur\xE7a, nobuck, mesh, lona, ripstop, sint\xE9tico) fiel \xE0 refer\xEAncia e \xE0s informa\xE7\xF5es do produto.
+   - "drape" (Solado e Bico): formato do bico, salto, entressola, vira/costura da sola e desenho tratorado/liso id\xEAnticos \xE0 refer\xEAncia.
+   - "details" (Detalhes e Logos): cadar\xE7os, ilhoses, el\xE1sticos laterais, z\xEDperes, bordados, etiquetas e logotipos fi\xE9is \xE0 refer\xEAncia (sem inventar fivelas ou trocar marca).
+   - "seams" (Consist\xEAncia na Cena): se o mesmo cal\xE7ado aparece mais de uma vez na cena (ex.: segurado na m\xE3o + segundo p\xE9 no balc\xE3o/caixa + p\xE9s cal\xE7ados), todos DEVEM representar o mesmo par id\xEAntico.
+3. VERDE >= 90 ("green"), AMARELO 70-89 ("yellow"), VERMELHO < 70 ("red").
+4. Se score < 90 ou algum sub-item < 90, preencha "issues" (1-2 frases curtas em portugu\xEAs) e "correctionPrompt" (instru\xE7\xE3o direta em portugu\xEAs).
+Retorne estritamente JSON:
+{
+  "showsBackView": false,
+  "score": number,
+  "lengthScore": number,
+  "criteriaScores": { "color": number, "length": number, "texture": number, "drape": number, "details": number, "seams": number },
+  "status": "green" | "yellow" | "red",
+  "label": string,
+  "issues": string[],
+  "correctionPrompt": string
+}` : `Voc\xEA \xE9 o Auditor Fiscal de Fidelidade de Produtos para o TikTok Shop.
 Compare EXCLUSIVAMENTE a pe\xE7a/produto anunciado na imagem gerada com a(s) foto(s) de refer\xEAncia real(is) do produto.
 REGRAS DE AVALIA\xC7\xC3O:
 1. Ignore o cen\xE1rio, paredes, piso, espelho, ilumina\xE7\xE3o, rosto/queixo/cabelo/corpo da modelo, tatuagens e pe\xE7as complementares ou cal\xE7ados que n\xE3o fazem parte do produto da refer\xEAncia (exceto quando o pr\xF3prio produto for um cal\xE7ado). Avalie APENAS a pe\xE7a anunciada.
@@ -4670,11 +4713,52 @@ app.post("/api/detect-dominant-color", async (req, res) => {
     if (visionCache.has(detectCacheKey)) {
       return res.json({ ...visionCache.get(detectCacheKey), cached: true });
     }
-    const visionDetectDetail = mode === "identify_garment" ? "high" : "low";
+    const visionDetectDetail = mode === "identify_garment" || mode === "identify_footwear" ? "high" : "low";
     const [visionDetectUrl, visionSupplementaryUrl] = await Promise.all([
       openAIProvider && openAIProvider.isConfigured() ? optimizeImageDataUriForVision(cleanB64, visionDetectDetail) : Promise.resolve(cleanB64),
-      cleanSupplementaryB64 && mode === "identify_garment" && openAIProvider && openAIProvider.isConfigured() ? optimizeImageDataUriForVision(cleanSupplementaryB64, "low") : Promise.resolve("")
+      cleanSupplementaryB64 && (mode === "identify_garment" || mode === "identify_footwear") && openAIProvider && openAIProvider.isConfigured() ? optimizeImageDataUriForVision(cleanSupplementaryB64, "low") : Promise.resolve("")
     ]);
+    if (mode === "identify_footwear") {
+      const footwearPrompt = `Analise a(s) foto(s) deste cal\xE7ado e as informa\xE7\xF5es do produto${productInfo ? ` ("${String(productInfo).slice(0, 400)}")` : ""} para retornar estritamente JSON com DOIS campos: "garmentName" e "detectedGender".
+1) "garmentName" \u2014 NOME COMERCIAL DO CAL\xC7ADO EM PORTUGU\xCAS (1 a 3 palavras, iniciais mai\xFAsculas):
+   Exemplos v\xE1lidos: "Coturno T\xE1tico", "Bota de Trilha", "Bota Country", "Bota Chelsea", "Botina", "Sapato Social", "Mocassim", "Sapat\xEAnis", "T\xEAnis Casual", "T\xEAnis Esportivo", "Sneaker", "Sand\xE1lia Salto", "Scarpin", "Rasteirinha", "Papete", "Chinelo Slide", "Bota Feminina".
+2) "detectedGender" \u2014 "Homem", "Mulher" ou "unknown" (priorize palavras como masculino/feminino na descri\xE7\xE3o; caso contr\xE1rio observe o estilo/p\xE9s na foto).
+Retorne estritamente: { "garmentName": "Bota Country", "detectedGender": "Homem" }`;
+      if (openAIProvider && openAIProvider.isConfigured()) {
+        const client = openAIProvider.getClient();
+        try {
+          const msgContent = [
+            { type: "image_url", image_url: { url: visionDetectUrl, detail: "high" } }
+          ];
+          if (visionSupplementaryUrl) {
+            msgContent.push({ type: "image_url", image_url: { url: visionSupplementaryUrl, detail: "low" } });
+          }
+          msgContent.push({ type: "text", text: footwearPrompt });
+          const completion = await client.chat.completions.create({
+            model: "gpt-4o-mini",
+            max_tokens: 90,
+            temperature: 0.1,
+            response_format: { type: "json_object" },
+            messages: [{ role: "user", content: msgContent }]
+          });
+          const raw = completion.choices[0]?.message?.content?.trim();
+          if (raw) {
+            const parsedJson = JSON.parse(raw);
+            const gName = String(parsedJson?.garmentName || "").replace(/\s+/g, " ").trim().slice(0, 45);
+            const gRaw = String(parsedJson?.detectedGender || "").toLowerCase();
+            const detectedGender = gRaw.includes("mulher") || gRaw.includes("fem") ? "Mulher" : gRaw.includes("homem") || gRaw.includes("masc") ? "Homem" : "unknown";
+            if (gName) {
+              const payload = { success: true, garmentName: gName, detectedGender };
+              visionCache.set(detectCacheKey, payload);
+              return res.json(payload);
+            }
+          }
+        } catch (err) {
+          console.warn("Erro ao identificar cal\xE7ado via OpenAI:", err?.message || err);
+        }
+      }
+      return res.json({ success: false, detectedGender: "unknown" });
+    }
     if (mode === "identify_garment") {
       const textDetectedGender = extractGenderFromProductInfo(productInfo);
       const textDetectedPockets = extractPocketsFromProductInfo(productInfo);
@@ -4935,6 +5019,19 @@ async function getGalleryScenarioBase64(scenarioNum, scenarioId, presentationMod
   const cacheKey = `${presentationMode || ""}:${cleanId}:${scenarioNum ?? ""}`;
   const cached = galleryScenarioMemoryCache.get(cacheKey);
   if (cached) return cached;
+  const calcadoMatch = cleanId.match(/^cenario_calcado_(\d+)$/i);
+  if (calcadoMatch?.[1]) {
+    const calcPath = path.join(process.cwd(), "public", "calcados", "scenarios", `${calcadoMatch[1]}.jpg`);
+    try {
+      if (fs.existsSync(calcPath)) {
+        const dataUri = await loadAndOptimizeGalleryAsset(calcPath);
+        galleryScenarioMemoryCache.set(cacheKey, dataUri);
+        return dataUri;
+      }
+    } catch {
+    }
+    return void 0;
+  }
   if (presentationMode === "pov" || /^cenario_pov_/i.test(cleanId)) {
     const povNum = cleanId.replace(/^cenario_pov_/i, "") || String(scenarioNum || "1").trim();
     const povPath = path.join(process.cwd(), "public", "scenarios", "pov", `${povNum}.png`);
@@ -5061,7 +5158,15 @@ async function generateImageWithSeedream(params) {
   const frontalPoseDirectiveSeedream = `[POSE DE FRENTE]: ${isMaleSeedream ? "Modelo masculino de frente" : "Modelo de frente"} para o espelho. Extraia APENAS a roupa da Foto 1 (jamais copie pessoa, rosto ou pose da Foto 1).
 `;
   let headerSeedream = "";
-  if (params.isAnaMariaMode) {
+  if (params.isCalcadosMode) {
+    const feetRule = params.hasVisibleFeet ? `- P\xC9S E CAL\xC7AS VIS\xCDVEIS NA CENA: Substitua AMBOS os p\xE9s cal\xE7ados no ch\xE3o pelo MESMO cal\xE7ado da Foto 2+ (1:1), e adapte a cal\xE7a/roupa nas pernas para: ${params.clothingDescription || "cal\xE7a casual compat\xEDvel com o cal\xE7ado"} (${isMaleSeedream ? "pernas masculinas" : "pernas femininas"}).` : "- SEGUNDO P\xC9 NA BANCADA/CAIXA: Substitua tanto o cal\xE7ado segurado nas m\xE3os quanto o segundo p\xE9 apoiado sobre o balc\xE3o/mesa ou dentro da caixa para serem 100% o MESMO cal\xE7ado da Foto 2+.";
+    headerSeedream = `[MAPA MODO CAL\xC7ADOS \u2014 FOTO 1 CEN\xC1RIO BASE INTACTO | FOTO 2+ CAL\xC7ADO PRODUTO 1:1]:
+- FOTO 1 (CEN\xC1RIO BASE FIXO): Preserve 100% a loja/balc\xE3o/caixa/ilumina\xE7\xE3o/enquadramento e pose natural das m\xE3os da Foto 1.
+- FOTO 2+ (PRODUTO CAL\xC7ADO 1:1): Substitua TODOS os cal\xE7ados vis\xEDveis na Foto 1 pelo cal\xE7ado exato da Foto 2+ (cor, material do cabedal, costuras, ilhoses/cadar\xE7os/el\xE1sticos, solado e logotipos id\xEAnticos 1:1).
+${feetRule}
+${isUltraRealismSeedream ? naturalSkinSeedream : ""}
+`;
+  } else if (params.isAnaMariaMode) {
     if (isPovModeSeedream) {
       headerSeedream = `[MAPA POV: Imagem 1 = Cama/Cen\xE1rio intacto; Imagem 2+ = Produto 1:1 com apenas duas m\xE3os limpas sem tatuagens sobre a cama. PROIBIDO corpo/rosto/espelho].
 ${isUltraRealismSeedream ? naturalSkinSeedream : ""}
@@ -5275,6 +5380,9 @@ app.post("/api/generate-scene-image", async (req, res) => {
       referenceFrameBase64,
       scenarioPhotoBase64,
       isAnaMariaMode = false,
+      isCalcadosMode = false,
+      hasVisibleFeet = false,
+      clothingDescription = "",
       bodyType = req.body?.bodyType,
       variationName = "Varia\xE7\xE3o 1",
       productType = "produto comercial",
@@ -5300,7 +5408,7 @@ ${userExtras}
 
 ${prompt}`;
     }
-    const isBagGenScene = isBagProduct(productType || req.body?.productName, additionalInstructions, prompt);
+    const isBagGenScene = isCalcadosMode || isBagProduct(productType || req.body?.productName, additionalInstructions, prompt);
     const bagDirectiveScene = !isBagGenScene && !basePromptWithUser.includes("PROIBIDO BOLSAS") ? "\n\n[REGRA MANDAT\xD3RIA \u2014 PROIBIDO BOLSAS]: A modelo N\xC3O deve usar, segurar ou carregar nenhuma bolsa, bolsa de m\xE3o, bolsa tiracolo, sacola, clutch ou mochila. M\xE3os e ombros 100% livres de bolsas. / NO BAGS: Do not include any bag, handbag, purse, tote bag, shoulder bag, backpack, clutch or crossbody bag." : "";
     basePromptWithUser += bagDirectiveScene;
     const isDressOrOnePieceGeneral = Boolean(
@@ -5309,21 +5417,21 @@ ${prompt}`;
     const isUpperPieceGeneral = Boolean(
       productType && /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|bata)\b/i.test(productType) || req.body?.productName && /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|bata)\b/i.test(req.body.productName) || basePromptWithUser && /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|bata)\b/i.test(basePromptWithUser)
     );
-    if (!isAnaMariaMode && !req.body?.presentationMode && !req.body?.isAniaFootwear && isUpperPieceGeneral && !isDressOrOnePieceGeneral && !basePromptWithUser.includes("CAL\xC7A JEANS E T\xCANIS")) {
+    if (!isAnaMariaMode && !isCalcadosMode && !req.body?.presentationMode && !req.body?.isAniaFootwear && isUpperPieceGeneral && !isDressOrOnePieceGeneral && !basePromptWithUser.includes("CAL\xC7A JEANS E T\xCANIS")) {
       basePromptWithUser += "\n\n[REGRA MANDAT\xD3RIA DE LOOK COMPLETO \u2014 BLUSA COM CAL\xC7A JEANS E T\xCANIS]: Como o produto \xE9 uma blusa/pe\xE7a superior, a modelo DEVE OBRIGATORIAMENTE vestir cal\xE7a jeans feminina cl\xE1ssica de cintura alta e t\xEAnis casual nos p\xE9s. \xC9 TERMINANTEMENTE PROIBIDO a modelo ficar sem cal\xE7a, de calcinha, com pernas despidas ou nua na parte de baixo! / MANDATORY: The model wears classic high-waisted blue denim jeans and casual sneakers on her feet with the top (STRICTLY NO PANTLESS, NO UNDERWEAR ONLY, NO BARE LEGS UNDER TOP).";
     }
-    const effectivePrompt = isAnaMariaMode ? basePromptWithUser : sanitizeStoryboardPromptForFidelity(basePromptWithUser, productType, productInfo);
+    const effectivePrompt = isAnaMariaMode || isCalcadosMode ? basePromptWithUser : sanitizeStoryboardPromptForFidelity(basePromptWithUser, productType, productInfo);
     const requestedImageModel = req.body?.imageModel;
     const presentationMode = req.body?.presentationMode;
     const selectedMasterId = req.body?.selectedMasterId;
     const selectedScenarioNumber = req.body?.selectedScenarioNumber;
     const selectedScenarioId = req.body?.selectedScenarioId;
     const selectedModelGalleryNumber = req.body?.selectedModelGalleryNumber;
-    const effectiveScenarioPhotoBase64 = isAnaMariaMode ? await getEffectiveScenarioBase64(
+    const effectiveScenarioPhotoBase64 = isAnaMariaMode || isCalcadosMode ? await getEffectiveScenarioBase64(
       scenarioPhotoBase64,
       selectedScenarioNumber,
-      selectedScenarioId,
-      presentationMode
+      isCalcadosMode && !selectedScenarioId && selectedScenarioNumber ? `cenario_calcado_${selectedScenarioNumber}` : selectedScenarioId,
+      isCalcadosMode ? void 0 : presentationMode
     ) : scenarioPhotoBase64;
     const generateModelViaPrompt = Boolean(req.body?.generateModelViaPrompt);
     const isLockedGeneratedBase = Boolean(req.body?.isLockedGeneratedBase);
@@ -5409,6 +5517,9 @@ ${prompt}`;
         referenceImages: orderedRefs,
         aspectRatio: req.body.aspectRatio || "9:16",
         isAnaMariaMode,
+        isCalcadosMode,
+        hasVisibleFeet,
+        clothingDescription,
         presentationMode,
         selectedMasterId,
         influencer: req.body?.influencer,
@@ -5437,7 +5548,11 @@ ${prompt}`;
       referenceFrameBase64,
       scenarioPhotoBase64: isModelScenario ? void 0 : effectiveScenarioPhotoBase64,
       isAnaMariaMode,
-      isAniaFootwear: Boolean(!isAnaMariaMode && req.body?.isAniaFootwear),
+      isCalcadosMode,
+      hasVisibleFeet,
+      clothingDescription,
+      influencer: req.body?.influencer,
+      isAniaFootwear: Boolean(!isAnaMariaMode && !isCalcadosMode && req.body?.isAniaFootwear),
       presentationMode,
       selectedMasterId,
       bodyType,
@@ -5456,7 +5571,7 @@ ${prompt}`;
       aspectRatio: reqAspect,
       size: req.body.size || (req.body.aspectRatio === "16:9" && !req.body.isLeilaoBlock ? "1792x1024" : void 0)
     });
-    if (result?.success && result.imageUrl && (isAnaMariaMode || reqAspect === "9:16") && !req.body.size) {
+    if (result?.success && result.imageUrl && (isAnaMariaMode || isCalcadosMode || reqAspect === "9:16") && !req.body.size) {
       result.imageUrl = await calibrateOutputDataUri(
         result.imageUrl,
         use2K ? 1440 : 1080,
@@ -5480,7 +5595,8 @@ app.post("/api/audit-image-fidelity", async (req, res) => {
       variationName = "Varia\xC3\xA7\xC3\xA3o 1",
       role = "Imagem de Refer\xC3\xAAncia",
       productInfo = "",
-      fabricType = ""
+      fabricType = "",
+      isCalcadosMode = false
     } = req.body;
     if (!generatedImageBase64) {
       return res.status(400).json({ success: false, error: "Imagem gerada n\xC3\xA3o fornecida" });
@@ -5493,7 +5609,8 @@ app.post("/api/audit-image-fidelity", async (req, res) => {
           variationName,
           role,
           productInfo,
-          fabricType
+          fabricType,
+          isCalcadosMode: Boolean(isCalcadosMode)
         });
         if (result && result.success) {
           return res.json(result);

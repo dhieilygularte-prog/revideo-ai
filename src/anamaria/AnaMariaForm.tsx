@@ -4613,7 +4613,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
           ) : isProcessing ? (
             <>
               <Sparkles className="w-5 h-5 animate-spin" />
-              <span>Gerando com {activeMaster.shortName}...</span>
+              <span>Gerando Vídeo...</span>
             </>
           ) : isUploading ? (
             <>
@@ -4628,7 +4628,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
           ) : (
             <>
               <Sparkles className="w-5 h-5" />
-              <span>Gerar Vídeo ({activeMaster.shortName})</span>
+              <span>Gerar Vídeo</span>
             </>
           )}
         </button>
