@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Sliders, Film, ChevronDown, Check, X, Package, Flame, Gem, Palette, Footprints } from 'lucide-react';
+import { Sparkles, Sliders, Film, ChevronDown, Check, X, Package, Flame, Gem, Palette, Footprints, History } from 'lucide-react';
 import { TokenCostBadge } from './TokenCostBadge';
 import { TokenUsageStats } from '../types';
 import { AIProfile, AI_PROFILES } from '../config/aiProfiles';
@@ -13,6 +13,7 @@ interface HeaderProps {
   onAIProfileChange?: (profile: AIProfile) => void;
   anaMariaTheme?: AnaMariaTheme;
   onAnaMariaThemeChange?: (theme: AnaMariaTheme) => void;
+  onOpenHistory?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -23,6 +24,7 @@ export const Header: React.FC<HeaderProps> = ({
   onAIProfileChange: _onAIProfileChange,
   anaMariaTheme = 'ametista',
   onAnaMariaThemeChange,
+  onOpenHistory,
 }) => {
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -145,6 +147,18 @@ export const Header: React.FC<HeaderProps> = ({
 
         <div className="flex items-center justify-end gap-2 ml-auto order-2 lg:order-3 relative shrink-0" ref={dropdownRef}>
           {tokenStats && <TokenCostBadge stats={tokenStats} />}
+
+          {onOpenHistory && (
+            <button
+              type="button"
+              onClick={onOpenHistory}
+              className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700/80 hover:border-sky-400/70 text-xs font-bold text-zinc-200 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+              title="Ver histórico unificado de gerações de todos os modos"
+            >
+              <History className="w-3.5 h-3.5 text-sky-400" />
+              <span className="hidden sm:inline">Histórico</span>
+            </button>
+          )}
 
           {/* Botão de Perfil de IA */}
           <button

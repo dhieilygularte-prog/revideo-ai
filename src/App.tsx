@@ -28,6 +28,7 @@ import { Produtos2FormState, Produtos2ResultState } from './produtos2/types';
 import { AnaMariaFormState, AnaMariaResultState, AnaMariaTheme } from './anamaria/types';
 import { CalcadosFormState, CalcadosResultState } from './calcados/types';
 import { AIProfile } from './config/aiProfiles';
+import type { ExtraModeHistoryRecord, UnifiedHistoryEntry } from './utils/unifiedHistory';
 
 const VideoInputCard = lazy(() =>
   import('./components/VideoInputCard').then((m) => ({ default: m.VideoInputCard }))
@@ -71,17 +72,11 @@ const ProdutoForm = lazy(() =>
 const ProdutoResults = lazy(() =>
   import('./produto/ProdutoResults').then((m) => ({ default: m.ProdutoResults }))
 );
-const GenerationHistoryModal = lazy(() =>
-  import('./produtos2/GenerationHistoryModal').then((m) => ({ default: m.GenerationHistoryModal }))
-);
 const AnaMariaForm = lazy(() =>
   import('./anamaria/AnaMariaForm').then((m) => ({ default: m.AnaMariaForm }))
 );
 const AnaMariaResults = lazy(() =>
   import('./anamaria/AnaMariaResults').then((m) => ({ default: m.AnaMariaResults }))
-);
-const AnaMariaHistoryModal = lazy(() =>
-  import('./anamaria/AnaMariaHistoryModal').then((m) => ({ default: m.AnaMariaHistoryModal }))
 );
 const CalcadosForm = lazy(() =>
   import('./calcados/CalcadosForm').then((m) => ({ default: m.CalcadosForm }))
@@ -89,8 +84,8 @@ const CalcadosForm = lazy(() =>
 const CalcadosResults = lazy(() =>
   import('./calcados/CalcadosResults').then((m) => ({ default: m.CalcadosResults }))
 );
-const CalcadosHistoryModal = lazy(() =>
-  import('./calcados/CalcadosHistoryModal').then((m) => ({ default: m.CalcadosHistoryModal }))
+const UnifiedHistoryModal = lazy(() =>
+  import('./components/UnifiedHistoryModal').then((m) => ({ default: m.UnifiedHistoryModal }))
 );
 
 export default function App() {
@@ -218,7 +213,7 @@ export default function App() {
   const [anaMariaProgressPercent, setAnaMariaProgressPercent] = useState(0);
   const [anaMariaStatusMessage, setAnaMariaStatusMessage] = useState('');
   const [anaMariaErrorMessage, setAnaMariaErrorMessage] = useState<string | null>(null);
-  const [isAnaMariaHistoryOpen, setIsAnaMariaHistoryOpen] = useState(false);
+  const [isUnifiedHistoryOpen, setIsUnifiedHistoryOpen] = useState(false);
 
   const [anaMariaForm, setAnaMariaForm] = useState<AnaMariaFormState>({
     productInfo: '',
@@ -261,7 +256,6 @@ export default function App() {
   const [calcadosProgressPercent, setCalcadosProgressPercent] = useState(0);
   const [calcadosStatusMessage, setCalcadosStatusMessage] = useState('');
   const [calcadosErrorMessage, setCalcadosErrorMessage] = useState<string | null>(null);
-  const [isCalcadosHistoryOpen, setIsCalcadosHistoryOpen] = useState(false);
 
   const [calcadosForm, setCalcadosForm] = useState<CalcadosFormState>({
     productInfo: '',
@@ -347,9 +341,6 @@ export default function App() {
     url: '',
     title: '',
   });
-
-  // Modal Histórico de Gerações
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   // Handle Video Selection and Automated Frame + Audio Extraction
   const handleVideoSelected = async (file: File) => {
@@ -820,6 +811,17 @@ export default function App() {
       setProgressPercent(100);
       setStatusMessage('Clonagem concluída com sucesso!');
 
+      import('./utils/unifiedHistory')
+        .then(({ saveCloneToHistory }) =>
+          saveCloneToHistory({
+            result: finalResult,
+            productInfo,
+            additionalInstructions,
+            veoModelMode,
+          })
+        )
+        .catch(() => {});
+
       // Play completion chime 3 times to alert the user
       playCompletionSound(3);
     } catch (err: any) {
@@ -1150,6 +1152,10 @@ export default function App() {
       );
 
       setAniaResult(res);
+
+      import('./utils/unifiedHistory')
+        .then(({ saveAniaToHistory }) => saveAniaToHistory(aniaForm, res))
+        .catch(() => {});
 
       if (res.tokenUsage) {
         setSessionTokenStats((prev) => ({
@@ -2208,7 +2214,109 @@ export default function App() {
     if (appMode !== 'produtos2') {
       setAppMode('produtos2');
     }
-    setIsHistoryOpen(false);
+    setIsUnifiedHistoryOpen(false);
+  };
+
+  const handleOpenUnifiedHistoryEntry = (entry: UnifiedHistoryEntry) => {
+    if (entry.mode === 'anamaria') {
+      const item = entry.rawPayload as AnaMariaResultState;
+      setAnaMariaResult(item);
+      setAnaMariaForm({
+        productLink: item.productLink || '',
+        productCode: item.productCode || '',
+        productVideoUrl: item.productVideoUrl || '',
+        productInfo: item.productInfo || '',
+        fabricType: item.fabricType || '',
+        isFabricTypeApproved: Boolean(item.fabricType?.trim()),
+        hasPockets: item.hasPockets ?? null,
+        isPocketsApproved: item.hasPockets === true || item.hasPockets === false,
+        hasElastane: item.hasElastane ?? null,
+        isElastaneApproved: item.hasElastane === true || item.hasElastane === false,
+        productName: item.productName,
+        referencePhotos: item.referencePhotos,
+        extraColorPhotos: [],
+        influencer: item.influencer,
+        bodyType: item.bodyType,
+        presentationMode: item.presentationMode || 'mirror_selfie',
+        selectedMasterId: item.selectedMasterId || 'mestra_ana_maria',
+        additionalInstructions: item.additionalInstructions,
+        imageModel: item.imageModel === 'seedream_5_0_pro' ? 'seedream_5_0_pro' : 'openai',
+        videoPromptLimit: item.videoPromptLimit,
+        selectedScenarioId: item.selectedScenarioId,
+        selectedScenarioNumber: item.selectedScenarioNumber,
+        selectedModelGalleryId: item.selectedModelGalleryId,
+        selectedModelGalleryNumber: item.selectedModelGalleryNumber,
+        selectedModelGalleryUrl: item.selectedModelGalleryUrl,
+        modelScenarioSource: item.modelScenarioSource || 'model',
+        sameModelForAllColors: Boolean(item.sameModelForAllColors),
+        sameScenarioForAllColors: Boolean(item.sameScenarioForAllColors),
+        generateOneColorAtATime: Boolean(item.generateOneColorAtATime),
+        ultraRealism: Boolean(item.ultraRealism),
+        use2K: Boolean(item.use2K),
+      });
+      setAnaMariaPage('results');
+      setAppMode('anamaria');
+    } else if (entry.mode === 'calcados') {
+      const item = entry.rawPayload as CalcadosResultState;
+      setCalcadosResult(item);
+      setCalcadosForm({
+        productLink: item.productLink || '',
+        productCode: item.productCode || '',
+        productVideoUrl: item.productVideoUrl || '',
+        productInfo: item.productInfo || '',
+        materialType: item.materialType || '',
+        isMaterialTypeApproved: Boolean(item.materialType?.trim()),
+        selectedClothingOption: item.selectedClothingOption || 'calca_jeans',
+        customClothingText: item.customClothingText || '',
+        isClothingTypeApproved: Boolean(item.selectedClothingOption),
+        productName: item.productName,
+        isProductNameApproved: Boolean(item.productName?.trim()),
+        referencePhotos: item.referencePhotos,
+        extraColorPhotos: item.extraColorPhotos || [],
+        influencer: item.influencer,
+        isInfluencerApproved: Boolean(item.influencer),
+        bodyType: item.bodyType,
+        presentationMode: item.presentationMode || 'pov',
+        selectedMasterId: item.selectedMasterId || 'pov_calcado_11k',
+        additionalInstructions: item.additionalInstructions,
+        imageModel: item.imageModel === 'seedream_5_0_pro' ? 'seedream_5_0_pro' : 'openai',
+        videoPromptLimit: item.videoPromptLimit,
+        selectedScenarioId: item.selectedScenarioId,
+        selectedScenarioNumber: item.selectedScenarioNumber,
+        selectedScenarioUrl: item.selectedScenarioUrl,
+        sameModelForAllColors: Boolean(item.sameModelForAllColors),
+        sameScenarioForAllColors: Boolean(item.sameScenarioForAllColors),
+        generateOneColorAtATime: Boolean(item.generateOneColorAtATime),
+        ultraRealism: Boolean(item.ultraRealism),
+      });
+      setCalcadosPage('results');
+      setAppMode('calcados');
+    } else if (entry.mode === 'produtos2') {
+      handleReopenFromHistory(entry.rawPayload);
+    } else if (entry.mode === 'ania') {
+      const rec = entry.rawPayload as ExtraModeHistoryRecord;
+      if (rec.form) setAniaForm(rec.form as AniaFormState);
+      setAniaResult(rec.result as AniaResultState);
+      setAppMode('ania');
+    } else if (entry.mode === 'clone') {
+      const rec = entry.rawPayload as ExtraModeHistoryRecord;
+      setAnalysisResult(rec.result as VideoAnalysisResult);
+      if (rec.productInfo !== undefined) setProductInfo(rec.productInfo);
+      if (rec.additionalInstructions !== undefined) {
+        setAdditionalInstructions(rec.additionalInstructions);
+      }
+      if (rec.veoModelMode) setVeoModelMode(rec.veoModelMode);
+      setCurrentStep('completed');
+      setProgressPercent(100);
+      setAppMode('clone');
+    } else if (entry.mode === 'produto') {
+      const rec = entry.rawPayload as ExtraModeHistoryRecord;
+      if (rec.form) setProdutoForm(rec.form as ProdutoFormState);
+      setProdutoResult(rec.result as ProdutoResultState);
+      setAppMode('produto');
+    }
+    setIsUnifiedHistoryOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Modo Produto OLD Pipeline Trigger
@@ -2229,6 +2337,9 @@ export default function App() {
         },
       });
       setProdutoResult(res);
+      import('./utils/unifiedHistory')
+        .then(({ saveProdutoOldToHistory }) => saveProdutoOldToHistory(produtoForm, res))
+        .catch(() => {});
       playCompletionSound();
     } catch (err: any) {
       setProdutoErrorMessage(err.message || 'Erro ao processar o Modo Produto OLD.');
@@ -2264,6 +2375,7 @@ export default function App() {
         onAIProfileChange={setAiProfile}
         anaMariaTheme={anaMariaTheme}
         onAnaMariaThemeChange={handleAnaMariaThemeChange}
+        onOpenHistory={() => setIsUnifiedHistoryOpen(true)}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
@@ -2293,7 +2405,7 @@ export default function App() {
                 statusMessage={calcadosStatusMessage}
                 hasExistingResult={Boolean(calcadosResult)}
                 onGoToResults={() => setCalcadosPage('results')}
-                onOpenHistory={() => setIsCalcadosHistoryOpen(true)}
+                onOpenHistory={() => setIsUnifiedHistoryOpen(true)}
               />
             ) : (
               <CalcadosResults
@@ -2302,7 +2414,7 @@ export default function App() {
                 onBackToForm={() => setCalcadosPage('form')}
                 onCreateNew={handleResetCalcadosForm}
                 onContinueProduct={handleContinueCalcadosProduct}
-                onOpenHistory={() => setIsCalcadosHistoryOpen(true)}
+                onOpenHistory={() => setIsUnifiedHistoryOpen(true)}
                 onOpenPreviewModal={(url, title) => setPreviewModal({ isOpen: true, url, title })}
                 aiProfile={aiProfile}
               />
@@ -2330,7 +2442,7 @@ export default function App() {
                 statusMessage={anaMariaStatusMessage}
                 hasExistingResult={Boolean(anaMariaResult)}
                 onGoToResults={() => setAnaMariaPage('results')}
-                onOpenHistory={() => setIsAnaMariaHistoryOpen(true)}
+                onOpenHistory={() => setIsUnifiedHistoryOpen(true)}
                 onNavigateToProdutos2={() => setAppMode('produtos2')}
                 theme={anaMariaTheme}
               />
@@ -2341,7 +2453,7 @@ export default function App() {
                 onBackToForm={() => setAnaMariaPage('form')}
                 onCreateNew={handleResetAnaMariaForm}
                 onContinueProduct={handleContinueAnaMariaProduct}
-                onOpenHistory={() => setIsAnaMariaHistoryOpen(true)}
+                onOpenHistory={() => setIsUnifiedHistoryOpen(true)}
                 onOpenPreviewModal={(url, title) => setPreviewModal({ isOpen: true, url, title })}
                 aiProfile={aiProfile}
                 theme={anaMariaTheme}
@@ -2370,7 +2482,7 @@ export default function App() {
                 statusMessage={produtos2StatusMessage}
                 aiProfile={aiProfile}
                 onTokenUsageChange={setSessionTokenStats}
-                onOpenHistory={() => setIsHistoryOpen(true)}
+                onOpenHistory={() => setIsUnifiedHistoryOpen(true)}
                 isViewOnly={Boolean(produtos2Result && isProdutos2ViewOnly)}
                 hasExistingResult={Boolean(produtos2Result)}
                 onGoToResults={() => setProdutos2Page('results')}
@@ -2419,9 +2531,9 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={() => setIsHistoryOpen(true)}
+                    onClick={() => setIsUnifiedHistoryOpen(true)}
                     className="px-3.5 py-2 bg-zinc-900/80 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800 hover:border-zinc-700 text-xs font-medium rounded-xl flex items-center gap-2 transition-colors cursor-pointer shadow-sm"
-                    title="Ver histórico dos últimos criativos gerados"
+                    title="Ver histórico unificado de gerações de todos os modos"
                   >
                     <History className="w-3.5 h-3.5 text-zinc-400" />
                     <span>Histórico de Gerações</span>
@@ -2743,100 +2855,13 @@ export default function App() {
         title={previewModal.title}
       />
 
-      {/* Modal Histórico Recente de Criativos */}
+      {/* Modal Histórico Unificado de Gerações (Todos os Modos) */}
       <Suspense fallback={null}>
-        {isHistoryOpen && (
-          <GenerationHistoryModal
-            isOpen={isHistoryOpen}
-            onClose={() => setIsHistoryOpen(false)}
-            onSelectCreative={handleReopenFromHistory}
-            onOpenPreview={(url, title) => setPreviewModal({ isOpen: true, url, title })}
-          />
-        )}
-        {isCalcadosHistoryOpen && (
-          <CalcadosHistoryModal
-            isOpen={isCalcadosHistoryOpen}
-            onClose={() => setIsCalcadosHistoryOpen(false)}
-            onSelectCreative={(item) => {
-              setCalcadosResult(item);
-              setCalcadosForm({
-                productLink: item.productLink || '',
-                productCode: item.productCode || '',
-                productVideoUrl: item.productVideoUrl || '',
-                productInfo: item.productInfo || '',
-                materialType: item.materialType || '',
-                isMaterialTypeApproved: Boolean(item.materialType?.trim()),
-                selectedClothingOption: item.selectedClothingOption || 'calca_jeans',
-                customClothingText: item.customClothingText || '',
-                isClothingTypeApproved: Boolean(item.selectedClothingOption),
-                productName: item.productName,
-                isProductNameApproved: Boolean(item.productName?.trim()),
-                referencePhotos: item.referencePhotos,
-                extraColorPhotos: item.extraColorPhotos || [],
-                influencer: item.influencer,
-                isInfluencerApproved: Boolean(item.influencer),
-                bodyType: item.bodyType,
-                presentationMode: item.presentationMode || 'pov',
-                selectedMasterId: item.selectedMasterId || 'pov_calcado_11k',
-                additionalInstructions: item.additionalInstructions,
-                imageModel: item.imageModel === 'seedream_5_0_pro' ? 'seedream_5_0_pro' : 'openai',
-                videoPromptLimit: item.videoPromptLimit,
-                selectedScenarioId: item.selectedScenarioId,
-                selectedScenarioNumber: item.selectedScenarioNumber,
-                selectedScenarioUrl: item.selectedScenarioUrl,
-                sameModelForAllColors: Boolean(item.sameModelForAllColors),
-                sameScenarioForAllColors: Boolean(item.sameScenarioForAllColors),
-                generateOneColorAtATime: Boolean(item.generateOneColorAtATime),
-                ultraRealism: Boolean(item.ultraRealism),
-              });
-              setCalcadosPage('results');
-              setIsCalcadosHistoryOpen(false);
-            }}
-            onOpenPreview={(url, title) => setPreviewModal({ isOpen: true, url, title })}
-          />
-        )}
-        {isAnaMariaHistoryOpen && (
-          <AnaMariaHistoryModal
-            isOpen={isAnaMariaHistoryOpen}
-            onClose={() => setIsAnaMariaHistoryOpen(false)}
-            onSelectCreative={(item) => {
-              setAnaMariaResult(item);
-              setAnaMariaForm({
-                productLink: item.productLink || '',
-                productCode: item.productCode || '',
-                productVideoUrl: item.productVideoUrl || '',
-                productInfo: item.productInfo || '',
-                fabricType: item.fabricType || '',
-                isFabricTypeApproved: Boolean(item.fabricType?.trim()),
-                hasPockets: item.hasPockets ?? null,
-                isPocketsApproved: item.hasPockets === true || item.hasPockets === false,
-                hasElastane: item.hasElastane ?? null,
-                isElastaneApproved: item.hasElastane === true || item.hasElastane === false,
-                productName: item.productName,
-                referencePhotos: item.referencePhotos,
-                extraColorPhotos: [],
-                influencer: item.influencer,
-                bodyType: item.bodyType,
-                presentationMode: item.presentationMode || 'mirror_selfie',
-                selectedMasterId: item.selectedMasterId || 'mestra_ana_maria',
-                additionalInstructions: item.additionalInstructions,
-                imageModel: item.imageModel === 'seedream_5_0_pro' ? 'seedream_5_0_pro' : 'openai',
-                videoPromptLimit: item.videoPromptLimit,
-                selectedScenarioId: item.selectedScenarioId,
-                selectedScenarioNumber: item.selectedScenarioNumber,
-                selectedModelGalleryId: item.selectedModelGalleryId,
-                selectedModelGalleryNumber: item.selectedModelGalleryNumber,
-                selectedModelGalleryUrl: item.selectedModelGalleryUrl,
-                modelScenarioSource: item.modelScenarioSource || 'model',
-                sameModelForAllColors: Boolean(item.sameModelForAllColors),
-                sameScenarioForAllColors: Boolean(item.sameScenarioForAllColors),
-                generateOneColorAtATime: Boolean(item.generateOneColorAtATime),
-                ultraRealism: Boolean(item.ultraRealism),
-                use2K: Boolean(item.use2K),
-              });
-              setAnaMariaPage('results');
-              setIsAnaMariaHistoryOpen(false);
-            }}
+        {isUnifiedHistoryOpen && (
+          <UnifiedHistoryModal
+            isOpen={isUnifiedHistoryOpen}
+            onClose={() => setIsUnifiedHistoryOpen(false)}
+            onSelectEntry={handleOpenUnifiedHistoryEntry}
             onOpenPreview={(url, title) => setPreviewModal({ isOpen: true, url, title })}
           />
         )}
