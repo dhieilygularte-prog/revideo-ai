@@ -52,6 +52,7 @@ export interface GenerateSceneImageParams {
   isAniaFootwear?: boolean;
   presentationMode?: string;
   selectedMasterId?: string;
+  selectedModelGalleryId?: string;
   bodyType?: string;
   ultraRealism?: boolean;
   use2K?: boolean;

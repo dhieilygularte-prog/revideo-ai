@@ -2049,6 +2049,7 @@ Retorne estritamente um JSON estruturado:
       isAniaFootwear = false,
       presentationMode,
       selectedMasterId,
+      selectedModelGalleryId,
       variationName = "Varia\xE7\xE3o 1",
       productType = "produto comercial",
       correctionPrompt,
@@ -2163,9 +2164,11 @@ ${prompt}` : prompt;
       const isUltraRealismEnabled = Boolean(
         ultraRealism || cleanPrompt.includes("ULTRA PHOTOREALISM")
       );
-      const isMaleOpenAI = /\bhomem adulto\b|\binfluenciador\b/i.test(cleanPrompt);
+      const isMaleOpenAI = influencer === "Homem" || /\bhomem adulto\b|\bhomem idoso\b|\binfluenciador\b|\bMESMO HOMEM DA FOTO 2\b|\bMODELO MASCULINO\b|\bpeça superior masculina\b|\bpeça da parte de baixo masculina\b/i.test(
+        cleanPrompt
+      );
       const allowsFaceOpenAI = presentationMode === "com_rosto" || Boolean(
-        cleanPrompt && (cleanPrompt.includes("MODO COM ROSTO") || cleanPrompt.includes("ROSTO E ENQUADRAMENTO \u2014 MODO COM ROSTO") || cleanPrompt.includes("o rosto da modelo DEVE aparecer"))
+        cleanPrompt && (cleanPrompt.includes("MODO COM ROSTO") || cleanPrompt.includes("ROSTO E ENQUADRAMENTO \u2014 MODO COM ROSTO") || cleanPrompt.includes("o rosto da modelo DEVE aparecer") || cleanPrompt.includes("o rosto do modelo DEVE aparecer"))
       );
       const ultraRealismFullOpenAI = isUltraRealismEnabled ? buildUltraPhotorealismBlock({
         isMale: isMaleOpenAI,
@@ -2256,14 +2259,30 @@ ${ultraRealismFullOpenAI}` : ""}`;
       } else if (isAnaMariaModel2Img) {
         baseImageFile = imageFiles[0] || null;
         const productRange = productPhotoCount > 1 ? "Reference Images 2 and 3" : "Reference Image 2";
+        const isThematicOpenAI = Boolean(
+          selectedModelGalleryId && String(selectedModelGalleryId).startsWith("thematic_")
+        );
         const aligned2ImgCleanPrompt = cleanPrompt.replace(/Foto 1\b/gi, productRange).replace(/Foto 2\b/gi, "Reference Image 1");
-        effectivePrompt = `[STRICT 2-IMAGE EDIT DIRECTIVE - GALLERY MODEL & ROOM BASE + EXACT PRODUCT CLOTHING]:
+        if (isMaleOpenAI) {
+          const isExplicitBottomMale = /PEÇA DA PARTE DE BAIXO|bottom garment/i.test(cleanPrompt);
+          const isExplicitTopMale = /PEÇA DA PARTE DE CIMA|upper-body piece|upper garment/i.test(cleanPrompt);
+          const contrastRuleMale = isExplicitBottomMale ? "Dress the man in a MASCULINE shirt/t-shirt/polo matching Reference Image 1\u2019s store style in a STRICTLY CONTRASTING COLOR from the bottoms (if bottoms/pants/shorts are black/dark -> light/white/beige/light-grey top; if bottoms are white/light -> dark/black/navy/olive top; NEVER same color top and bottom)." : isExplicitTopMale ? "Dress the man in MASCULINE pants/shorts matching Reference Image 1\u2019s store style in a STRICTLY CONTRASTING COLOR from the top (if top is light/white -> dark pants/shorts; if top is black/dark -> light khaki/beige/off-white/light-grey bottoms; NEVER same color top and bottom)." : "Reproduce the exact advertised garment 1:1 and pair any complementary garment in a STRICTLY CONTRASTING MASCULINE COLOR matching the scene style (NEVER make top and bottom the same color).";
+          effectivePrompt = `[STRICT 2-IMAGE EDIT DIRECTIVE - MALE GALLERY MODEL & STORE/SCENE BASE + EXACT PRODUCT]:
+- REFERENCE IMAGE 1 (MAN & SCENE BASE \u2014 KEEP IDENTICAL): Preserve 100% the exact same man from Reference Image 1: exact same body mass and build (whether athletic/fit or heavy plus-size \u2014 NEVER slim down a plus-size model), exact same skin tone, exact same age/grey or dark beard, cowboy hat if present, watch, belt, hands, pose, and EXACT same store/shelves/floor/lighting/background from Reference Image 1.
+- STRICT FRAMING & FACE LOCK: ${allowsFaceOpenAI ? "Keep the exact same visible male face, eyes, beard, expression, and hat/hair from Reference Image 1." : "Keep the EXACT chin-down cropped headless/faceless framing of Reference Image 1 (cropped cleanly at chin/jawline with ZERO eyes/nose/forehead \u2014 and strictly DO NOT invent or add a smartphone in his hand if Reference Image 1 is not holding a phone!)."}
+- ${productRange.toUpperCase()} (ADVERTISED GARMENT 1:1 + CONTRASTING COMPLEMENTARY PIECE): Dress the man from Reference Image 1 in the EXACT garment shown in ${productRange} (1:1 color/shade, fabric weave, stitching, pockets, collar/sleeves/hem, buttons/zippers). ${contrastRuleMale} Ignore 100% any person, face, tattoos, or background from ${productRange}.
+- SEAMLESS RELIGHTING: Match Reference Image 1's ambient lighting, shadows, and camera clarity${isThematicOpenAI ? " (preserve all background shelves/decor/lighting of Reference Image 1 intact)" : ""}.
+
+${aligned2ImgCleanPrompt}`;
+        } else {
+          effectivePrompt = `[STRICT 2-IMAGE EDIT DIRECTIVE - GALLERY MODEL & ROOM BASE + EXACT PRODUCT CLOTHING]:
 - REFERENCE IMAGE 1 (MODEL & ROOM BASE \u2014 KEEP IDENTICAL): Preserve 100% the exact same woman (same face if visible or same phone covering face, same hair, ${isUltraRealismEnabled ? "body curves, pose, hands \u2014 actively replacing smooth/airbrushed reference skin texture with authentic unretouched RAW living human skin per ULTRA PHOTOREALISM below" : "skin tone, body curves, pose, hands"}) and the EXACT same room/background/mirror/lighting from Reference Image 1.
 - ${productRange.toUpperCase()} (GARMENT & EXACT COLOR ONLY): Dress the woman from Reference Image 1 in the EXACT garment shown in ${productRange}, replicating 1:1 its exact color/shade/print, cut, neckline, straps, fabric texture${fabricSpec.hasInfo ? ` (${fabricSpec.compactLineEn})` : ""}, and anti-pixelation HD textile weave (if ${productRange} is blurry, dark, or JPEG-compressed, actively de-pixelate and reconstruct razor-sharp optical weave threads matching ${fabricSpec.hasInfo ? fabricSpec.fabricSummaryLabel : "the authentic garment material"} so the fabric texture is crisper and sharper than ${productRange} even when zoomed in). ${proportionalHemlineAnchorOpenAI} (Show harmonious matching footwear only if the visual hemline in ${productRange} leaves feet visible.) 100% IGNORE any person/background in ${productRange}.${pureDressNoShortsDirectiveOpenAI}
 - SEAMLESS GARMENT RELIGHTING & ZERO CUTOUT EDGES: Relight the swapped garment and footwear to obey Reference Image 1's exact ambient lighting, shadows, and color temperature, with natural hair/shoulder/skin blending and ZERO white outline or pasted look.
 - Zero tattoos anywhere on the skin. ${isUltraRealismEnabled ? "Unretouched RAW candid 35mm smartphone skin realism (visible pores, fine vellus hair, subtle micro-imperfections, subtle film grain, zero smoothing)." : "Preserve sharp iPhone 16 Pro optical clarity."}
 
 ${aligned2ImgCleanPrompt}`;
+        }
       } else if (isAnaMariaMode && scenarioPhotoBase64) {
         if (isPovMode) {
           effectivePrompt = `[CRITICAL POV EDIT DIRECTIVE - FIRST-PERSON HANDS ON BED - MODO ANA MARIA POV]:
@@ -4980,6 +4999,37 @@ async function loadAndOptimizeGalleryAsset(filePath, fallbackMime = "image/png")
   const rawUri = `data:${ext};base64,${buf.toString("base64")}`;
   return optimizeImageDataUriForGeneration(rawUri, 1280, 90);
 }
+async function getThematicGalleryModelBase64(thematicId, presentationMode) {
+  if (!thematicId) return void 0;
+  const cleanId = String(thematicId).trim();
+  const match = cleanId.match(
+    /^thematic_(tatico|country|social|casual)_(sem_rosto|com_rosto)_(\d+)$/
+  );
+  if (!match) return void 0;
+  const [, category, modeFromId, numStr] = match;
+  const preferredFolder = presentationMode === "com_rosto" ? "com_rosto" : "sem_rosto";
+  const cacheKey = `thematic:${category}:${preferredFolder}:${numStr}`;
+  const cached = galleryModelMemoryCache.get(cacheKey);
+  if (cached) return cached;
+  const baseDir = path.join(process.cwd(), "public", "models", "thematic", category);
+  const candidates = [
+    path.join(baseDir, modeFromId, `${numStr}.jpg`),
+    path.join(baseDir, preferredFolder, `${numStr}.jpg`),
+    path.join(baseDir, "sem_rosto", `${numStr}.jpg`)
+  ];
+  try {
+    for (const filePath of candidates) {
+      if (fs.existsSync(filePath)) {
+        const dataUri = await loadAndOptimizeGalleryAsset(filePath, "image/jpeg");
+        galleryModelMemoryCache.set(cacheKey, dataUri);
+        return dataUri;
+      }
+    }
+  } catch (err) {
+    console.warn("Erro ao carregar modelo tem\xE1tico no backend:", err);
+  }
+  return void 0;
+}
 async function getGalleryModelBase64(modelNum, presentationMode, influencer) {
   if (modelNum === void 0 || modelNum === null || modelNum === "") return void 0;
   const numStr = String(modelNum).trim();
@@ -5123,8 +5173,14 @@ async function generateImageWithSeedream(params) {
   );
   const isPovModeSeedream = params.presentationMode === "pov" || params.selectedMasterId === "pov_cinta_85k" || params.selectedMasterId === "pov_blusinhas_13k" || Boolean(params.prompt && params.prompt.includes("PRESERVA\xC7\xC3O INTEGRAL DO CEN\xC1RIO POV"));
   const hasModelRefSeedream = Boolean(params.modelReferenceBase64 && params.modelReferenceBase64.length > 50);
-  const isUpperPieceSeedream = Boolean(
-    params.prompt && (/\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|t-shirt|tshirt|casaco|jaqueta|blazer|moletom|sueter|suéter|cardiga|cardigã|bata)\b/i.test(params.prompt) || params.prompt.includes("PE\xC7A SUPERIOR"))
+  const isThematicSeedream = Boolean(
+    params.selectedModelGalleryId && String(params.selectedModelGalleryId).startsWith("thematic_")
+  );
+  const isExplicitBottomSeedream = Boolean(
+    params.prompt && /O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE BAIXO|bottom garment/i.test(params.prompt)
+  );
+  const isUpperPieceSeedream = !isExplicitBottomSeedream && Boolean(
+    params.prompt && (/PEÇA DA PARTE DE CIMA|upper-body piece|upper garment|PEÇA SUPERIOR/i.test(params.prompt) || /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|t-shirt|tshirt|casaco|jaqueta|blazer|moletom|sueter|suéter|cardiga|cardigã|bata)\b/i.test(params.prompt))
   );
   const allowsFaceSeedream = params.presentationMode === "com_rosto" || Boolean(
     params.prompt && (params.prompt.includes("MODO COM ROSTO") || params.prompt.includes("ROSTO E ENQUADRAMENTO \u2014 MODO COM ROSTO") || params.prompt.includes("o rosto da modelo DEVE aparecer"))
@@ -5133,10 +5189,12 @@ async function generateImageWithSeedream(params) {
   const isUltraRealismSeedream = Boolean(
     params.ultraRealism || params.prompt && params.prompt.includes("ULTRA PHOTOREALISM")
   );
-  const isMaleSeedream = params.influencer === "Homem" || /\bhomem adulto\b|\bmodelo masculino\b|\binfluenciador\b/i.test(params.prompt || "");
+  const isMaleSeedream = params.influencer === "Homem" || /\bhomem adulto\b|\bhomem idoso\b|\bmodelo masculino\b|\binfluenciador\b|\bMESMO HOMEM DA FOTO 2\b/i.test(
+    params.prompt || ""
+  );
   const personNounSeedream = isMaleSeedream ? "Mesmo homem" : "Mesma mulher";
   const personArticleNounSeedream = isMaleSeedream ? "o modelo" : "a modelo";
-  const naturalSkinSeedream = isUltraRealismSeedream ? "[RAW UNRETOUCHED SKIN OVERRIDE]: Actively replace any smooth/airbrushed reference model skin with unretouched RAW candid human skin: visible pores, fine micro-texture, fine vellus hair (peach fuzz), subtle skin micro-imperfections, uneven organic skin tone with gentle natural redness, subsurface scattering, controlled natural skin sheen, natural window daylight, 35mm smartphone film grain; zero smoothing/beauty-filter/plastic/CGI. ZERO tattoos.\n" : "[NITIDEZ \xD3PTICA & PELE LIMPA]: Foco cristalino (zero blur), pele com poros reais e ZERO TATUAGENS no corpo.\n";
+  const naturalSkinSeedream = isThematicSeedream ? "[PRESERVA\xC7\xC3O DO MODELO DA FOTO 2]: Mantenha pele realista com poros naturais e preserve 100% os bra\xE7os, m\xE3os, rel\xF3gio e caracter\xEDsticas originais da Foto 2 (apenas ignore tatuagens/pessoas vindas da Foto 1).\n" : isUltraRealismSeedream ? "[RAW UNRETOUCHED SKIN OVERRIDE]: Actively replace any smooth/airbrushed reference model skin with unretouched RAW candid human skin: visible pores, fine micro-texture, fine vellus hair (peach fuzz), subtle skin micro-imperfections, uneven organic skin tone with gentle natural redness, subsurface scattering, controlled natural skin sheen, natural window daylight, 35mm smartphone film grain; zero smoothing/beauty-filter/plastic/CGI. ZERO tattoos.\n" : "[NITIDEZ \xD3PTICA & PELE LIMPA]: Foco cristalino (zero blur), pele com poros reais e ZERO TATUAGENS no corpo.\n";
   const isDressOrOnePieceSeedream = Boolean(
     params.prompt && (/\b(vestido|vestidos|dress|dresses|macac[aã]o|macaquinho|camisola|jumpsuit)\b/i.test(params.prompt) || params.prompt.includes("PE\xC7A \xDANICA") || params.prompt.includes("VESTIDO"))
   );
@@ -5177,14 +5235,13 @@ ${isUltraRealismSeedream ? naturalSkinSeedream : ""}
         params.prompt && (params.prompt.includes("CEN\xC1RIO 24") || params.prompt.includes("Cen\xE1rio 24") || params.prompt.includes("cenario_24"))
       );
       const flashRuleSeedream = isScenario24Seedream ? "- [CEN\xC1RIO 24 FLASH]: Flash traseiro do celular SEMPRE LIGADO brilhando no espelho iluminando modelo e roupa.\n" : "";
-      const faceFramingRuleSeedream = allowsFaceSeedream ? `- FOTO 2 (MODELO COM ROSTO): ${personNounSeedream} e mesmo rosto/olhos/boca/cabelo/corpo da Foto 2 (proibido cortar rosto).
+      const faceFramingRuleSeedream = allowsFaceSeedream ? `- FOTO 2 (MODELO COM ROSTO): ${personNounSeedream} e mesmo rosto/olhos/boca/cabelo${isMaleSeedream ? "/barba/chap\xE9u" : ""}/corpo da Foto 2 (proibido cortar rosto).
+` : isThematicSeedream ? `- FOTO 2 (MODELO SEM ROSTO): ${personNounSeedream}/porte f\xEDsico/idade/tom de pele/pose da Foto 2. PROIBIDO revelar rosto, olhos ou nariz (corte na altura do queixo exatamente como na Foto 2, sem inventar celular se n\xE3o houver na Foto 2).
 ` : `- FOTO 2 (MODELO SEM ROSTO): ${personNounSeedream}/corpo/cabelo/pose da Foto 2. PROIBIDO mostrar rosto, olhos, nariz ou boca (corte no queixo ou oculto pelo celular exatamente como na Foto 2).
 `;
       const antiPixelationRuleSeedream = "- NITIDEZ T\xCAXTIL ANTI-PIXELIZA\xC7\xC3O: Mesmo que a foto do produto (Foto 1) esteja com baixa resolu\xE7\xE3o, comprimida, escura ou pixelada, N\xC3O copie borr\xF5es ou blocos JPEG para a roupa \u2014 sintetize trama e fibras t\xEAxteis em alt\xEDssima defini\xE7\xE3o \xF3ptica, t\xE3o ou mais n\xEDtidas que a refer\xEAncia ao ampliar (sem plasticidade ou apar\xEAncia artificial).\n";
       if (isModelScenarioSeedream) {
-        headerSeedream = "[MAPA 2 IMAGENS \u2014 FOTO 1 PRODUTO | FOTO 2 MODELO + CEN\xC1RIO BASE]:\n" + faceFramingRuleSeedream + flashRuleSeedream + `- Foto 1: Extrair EXCLUSIVAMENTE a pe\xE7a de roupa integral sem encurtar (ignorar 100% pessoa/rosto/tatuagens da Foto 1).
-- Foto 2: Preservar 100% modelo, pose, quarto, paredes, piso e luz; trocar apenas a roupa pela Foto 1 e o cal\xE7ado (cor contrastante com a barra, se p\xE9s vis\xEDveis).
-${antiPixelationRuleSeedream}${naturalSkinSeedream}${clothingDirectiveSeedream}
+        headerSeedream = "[MAPA 2 IMAGENS \u2014 FOTO 1 PRODUTO | FOTO 2 MODELO + CEN\xC1RIO BASE]:\n" + faceFramingRuleSeedream + flashRuleSeedream + "- Foto 1: Extrair EXCLUSIVAMENTE a pe\xE7a de roupa integral sem encurtar (ignorar 100% pessoa/rosto/tatuagens da Foto 1).\n" + (isThematicSeedream ? "- Foto 2: Preservar 100% o homem, porte f\xEDsico, idade, tom de pele, pose, loja/prateleiras/ilumina\xE7\xE3o de fundo; trocar apenas a roupa pela Foto 1 e manter a pe\xE7a complementar em COR CONTRASTANTE.\n" : "- Foto 2: Preservar 100% modelo, pose, quarto, paredes, piso e luz; trocar apenas a roupa pela Foto 1 e o cal\xE7ado (cor contrastante com a barra, se p\xE9s vis\xEDveis).\n") + `${antiPixelationRuleSeedream}${naturalSkinSeedream}${clothingDirectiveSeedream}
 `;
       } else {
         headerSeedream = "[MAPA 3 IMAGENS \u2014 FOTO 1 PRODUTO | FOTO 2 MODELO | FOTO 3 CEN\xC1RIO REAL]:\n" + faceFramingRuleSeedream + flashRuleSeedream + `- Foto 1: Apenas a roupa 1:1 sem encurtar (zero pessoa/rosto/tatuagens da Foto 1).
@@ -5408,7 +5465,11 @@ ${userExtras}
 
 ${prompt}`;
     }
-    const isBagGenScene = isCalcadosMode || isBagProduct(productType || req.body?.productName, additionalInstructions, prompt);
+    const selectedModelGalleryId = req.body?.selectedModelGalleryId;
+    const isThematicModelScene = Boolean(
+      selectedModelGalleryId && String(selectedModelGalleryId).startsWith("thematic_")
+    );
+    const isBagGenScene = isCalcadosMode || isThematicModelScene || isBagProduct(productType || req.body?.productName, additionalInstructions, prompt);
     const bagDirectiveScene = !isBagGenScene && !basePromptWithUser.includes("PROIBIDO BOLSAS") ? "\n\n[REGRA MANDAT\xD3RIA \u2014 PROIBIDO BOLSAS]: A modelo N\xC3O deve usar, segurar ou carregar nenhuma bolsa, bolsa de m\xE3o, bolsa tiracolo, sacola, clutch ou mochila. M\xE3os e ombros 100% livres de bolsas. / NO BAGS: Do not include any bag, handbag, purse, tote bag, shoulder bag, backpack, clutch or crossbody bag." : "";
     basePromptWithUser += bagDirectiveScene;
     const isDressOrOnePieceGeneral = Boolean(
@@ -5438,13 +5499,20 @@ ${prompt}`;
     let effectiveModelReferenceBase64 = modelReferenceBase64;
     if (generateModelViaPrompt) {
       effectiveModelReferenceBase64 = void 0;
+    } else if (isAnaMariaMode && isThematicModelScene && !isLockedGeneratedBase) {
+      const thematicDiskModel = await getThematicGalleryModelBase64(selectedModelGalleryId, presentationMode);
+      if (thematicDiskModel) {
+        effectiveModelReferenceBase64 = thematicDiskModel;
+      }
     } else if (isAnaMariaMode && selectedModelGalleryNumber && !isLockedGeneratedBase) {
       const diskModel = await getGalleryModelBase64(selectedModelGalleryNumber, presentationMode, req.body?.influencer);
       if (diskModel) {
         effectiveModelReferenceBase64 = diskModel;
       }
     } else if (isAnaMariaMode && (!effectiveModelReferenceBase64 || effectiveModelReferenceBase64.length < 50)) {
-      if (selectedModelGalleryNumber) {
+      if (isThematicModelScene) {
+        effectiveModelReferenceBase64 = await getThematicGalleryModelBase64(selectedModelGalleryId, presentationMode);
+      } else if (selectedModelGalleryNumber) {
         effectiveModelReferenceBase64 = await getGalleryModelBase64(selectedModelGalleryNumber, presentationMode, req.body?.influencer);
       }
     }
@@ -5522,6 +5590,7 @@ ${prompt}`;
         clothingDescription,
         presentationMode,
         selectedMasterId,
+        selectedModelGalleryId,
         influencer: req.body?.influencer,
         bodyType,
         ultraRealism,
@@ -5555,6 +5624,7 @@ ${prompt}`;
       isAniaFootwear: Boolean(!isAnaMariaMode && !isCalcadosMode && req.body?.isAniaFootwear),
       presentationMode,
       selectedMasterId,
+      selectedModelGalleryId,
       bodyType,
       ultraRealism,
       use2K,

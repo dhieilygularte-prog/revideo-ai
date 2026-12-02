@@ -291,7 +291,7 @@ export async function loadAllModesHistory(): Promise<UnifiedHistoryEntry[]> {
       timestamp: Number(it.timestamp) || 0,
       title: it.productName || 'Peça Ana Maria',
       subtitle: it.headline || it.hashtags || '',
-      detailsLine: `${it.influencer || 'Mulher'} · ${it.bodyType === 'plus_size' ? 'Plus' : 'Normal'}${it.shoeDescription ? ` · ${it.shoeDescription}` : ''}`,
+      detailsLine: `${it.influencer || 'Mulher'} · ${it.bodyType === 'plus_size' ? 'Plus' : 'Normal'}${it.ageGroup === 'idoso' ? (it.influencer === 'Homem' ? ' · Idoso' : ' · Idosa') : ''}${it.skinTone === 'preto' ? ' · Preto' : ''}${it.thematicCategory ? ` · ${it.thematicCategory}` : ''}${it.shoeDescription ? ` · ${it.shoeDescription}` : ''}`,
       thumbnailUrl: thumb,
       copyPromptText: it.videoPrompt || '',
       rawPayload: it,

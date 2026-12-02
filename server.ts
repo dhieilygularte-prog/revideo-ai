@@ -1612,6 +1612,43 @@ async function loadAndOptimizeGalleryAsset(filePath: string, fallbackMime = 'ima
   return optimizeImageDataUriForGeneration(rawUri, 1280, 90);
 }
 
+async function getThematicGalleryModelBase64(
+  thematicId?: string,
+  presentationMode?: string
+): Promise<string | undefined> {
+  if (!thematicId) return undefined;
+  const cleanId = String(thematicId).trim();
+  const match = cleanId.match(
+    /^thematic_(tatico|country|social|casual)_(sem_rosto|com_rosto)_(\d+)$/
+  );
+  if (!match) return undefined;
+  const [, category, modeFromId, numStr] = match;
+  const preferredFolder =
+    presentationMode === 'com_rosto' ? 'com_rosto' : 'sem_rosto';
+  const cacheKey = `thematic:${category}:${preferredFolder}:${numStr}`;
+  const cached = galleryModelMemoryCache.get(cacheKey);
+  if (cached) return cached;
+
+  const baseDir = path.join(process.cwd(), 'public', 'models', 'thematic', category);
+  const candidates = [
+    path.join(baseDir, modeFromId, `${numStr}.jpg`),
+    path.join(baseDir, preferredFolder, `${numStr}.jpg`),
+    path.join(baseDir, 'sem_rosto', `${numStr}.jpg`),
+  ];
+  try {
+    for (const filePath of candidates) {
+      if (fs.existsSync(filePath)) {
+        const dataUri = await loadAndOptimizeGalleryAsset(filePath, 'image/jpeg');
+        galleryModelMemoryCache.set(cacheKey, dataUri);
+        return dataUri;
+      }
+    }
+  } catch (err) {
+    console.warn('Erro ao carregar modelo temático no backend:', err);
+  }
+  return undefined;
+}
+
 async function getGalleryModelBase64(
   modelNum?: number | string,
   presentationMode?: string,
@@ -1772,6 +1809,7 @@ async function generateImageWithSeedream(params: {
   clothingDescription?: string;
   presentationMode?: string;
   selectedMasterId?: string;
+  selectedModelGalleryId?: string;
   influencer?: string;
   bodyType?: string;
   ultraRealism?: boolean;
@@ -1833,11 +1871,20 @@ async function generateImageWithSeedream(params: {
     Boolean(params.prompt && params.prompt.includes('PRESERVAÇÃO INTEGRAL DO CENÁRIO POV'));
 
   const hasModelRefSeedream = Boolean(params.modelReferenceBase64 && params.modelReferenceBase64.length > 50);
-  const isUpperPieceSeedream = Boolean(
-    params.prompt &&
-      (/\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|t-shirt|tshirt|casaco|jaqueta|blazer|moletom|sueter|suéter|cardiga|cardigã|bata)\b/i.test(params.prompt) ||
-        params.prompt.includes('PEÇA SUPERIOR'))
+  const isThematicSeedream = Boolean(
+    params.selectedModelGalleryId && String(params.selectedModelGalleryId).startsWith('thematic_')
   );
+  const isExplicitBottomSeedream = Boolean(
+    params.prompt &&
+      /O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE BAIXO|bottom garment/i.test(params.prompt)
+  );
+  const isUpperPieceSeedream =
+    !isExplicitBottomSeedream &&
+    Boolean(
+      params.prompt &&
+        (/PEÇA DA PARTE DE CIMA|upper-body piece|upper garment|PEÇA SUPERIOR/i.test(params.prompt) ||
+          /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|t-shirt|tshirt|casaco|jaqueta|blazer|moletom|sueter|suéter|cardiga|cardigã|bata)\b/i.test(params.prompt))
+    );
 
   const allowsFaceSeedream =
     params.presentationMode === 'com_rosto' ||
@@ -1858,11 +1905,15 @@ async function generateImageWithSeedream(params: {
   );
   const isMaleSeedream =
     params.influencer === 'Homem' ||
-    /\bhomem adulto\b|\bmodelo masculino\b|\binfluenciador\b/i.test(params.prompt || '');
+    /\bhomem adulto\b|\bhomem idoso\b|\bmodelo masculino\b|\binfluenciador\b|\bMESMO HOMEM DA FOTO 2\b/i.test(
+      params.prompt || ''
+    );
   const personNounSeedream = isMaleSeedream ? 'Mesmo homem' : 'Mesma mulher';
   const personArticleNounSeedream = isMaleSeedream ? 'o modelo' : 'a modelo';
 
-  const naturalSkinSeedream = isUltraRealismSeedream
+  const naturalSkinSeedream = isThematicSeedream
+    ? '[PRESERVAÇÃO DO MODELO DA FOTO 2]: Mantenha pele realista com poros naturais e preserve 100% os braços, mãos, relógio e características originais da Foto 2 (apenas ignore tatuagens/pessoas vindas da Foto 1).\n'
+    : isUltraRealismSeedream
     ? '[RAW UNRETOUCHED SKIN OVERRIDE]: Actively replace any smooth/airbrushed reference model skin with unretouched RAW candid human skin: visible pores, fine micro-texture, fine vellus hair (peach fuzz), subtle skin micro-imperfections, uneven organic skin tone with gentle natural redness, subsurface scattering, controlled natural skin sheen, natural window daylight, 35mm smartphone film grain; zero smoothing/beauty-filter/plastic/CGI. ZERO tattoos.\n'
     : '[NITIDEZ ÓPTICA & PELE LIMPA]: Foco cristalino (zero blur), pele com poros reais e ZERO TATUAGENS no corpo.\n';
 
@@ -1925,7 +1976,9 @@ async function generateImageWithSeedream(params: {
         ? '- [CENÁRIO 24 FLASH]: Flash traseiro do celular SEMPRE LIGADO brilhando no espelho iluminando modelo e roupa.\n'
         : '';
       const faceFramingRuleSeedream = allowsFaceSeedream
-        ? `- FOTO 2 (MODELO COM ROSTO): ${personNounSeedream} e mesmo rosto/olhos/boca/cabelo/corpo da Foto 2 (proibido cortar rosto).\n`
+        ? `- FOTO 2 (MODELO COM ROSTO): ${personNounSeedream} e mesmo rosto/olhos/boca/cabelo${isMaleSeedream ? '/barba/chapéu' : ''}/corpo da Foto 2 (proibido cortar rosto).\n`
+        : isThematicSeedream
+        ? `- FOTO 2 (MODELO SEM ROSTO): ${personNounSeedream}/porte físico/idade/tom de pele/pose da Foto 2. PROIBIDO revelar rosto, olhos ou nariz (corte na altura do queixo exatamente como na Foto 2, sem inventar celular se não houver na Foto 2).\n`
         : `- FOTO 2 (MODELO SEM ROSTO): ${personNounSeedream}/corpo/cabelo/pose da Foto 2. PROIBIDO mostrar rosto, olhos, nariz ou boca (corte no queixo ou oculto pelo celular exatamente como na Foto 2).\n`;
 
       const antiPixelationRuleSeedream =
@@ -1937,7 +1990,9 @@ async function generateImageWithSeedream(params: {
           faceFramingRuleSeedream +
           flashRuleSeedream +
           '- Foto 1: Extrair EXCLUSIVAMENTE a peça de roupa integral sem encurtar (ignorar 100% pessoa/rosto/tatuagens da Foto 1).\n' +
-          '- Foto 2: Preservar 100% modelo, pose, quarto, paredes, piso e luz; trocar apenas a roupa pela Foto 1 e o calçado (cor contrastante com a barra, se pés visíveis).\n' +
+          (isThematicSeedream
+            ? '- Foto 2: Preservar 100% o homem, porte físico, idade, tom de pele, pose, loja/prateleiras/iluminação de fundo; trocar apenas a roupa pela Foto 1 e manter a peça complementar em COR CONTRASTANTE.\n'
+            : '- Foto 2: Preservar 100% modelo, pose, quarto, paredes, piso e luz; trocar apenas a roupa pela Foto 1 e o calçado (cor contrastante com a barra, se pés visíveis).\n') +
           `${antiPixelationRuleSeedream}${naturalSkinSeedream}${clothingDirectiveSeedream}\n`;
       } else {
         headerSeedream =
@@ -2190,7 +2245,14 @@ app.post('/api/generate-scene-image', async (req, res) => {
       basePromptWithUser = `INSTRUÇÕES ADICIONAIS PRIORITÁRIAS DO USUÁRIO (CENÁRIO, MODELO E DETALHES):\n${userExtras}\n\n${prompt}`;
     }
 
-    const isBagGenScene = isCalcadosMode || isBagProduct(productType || req.body?.productName, additionalInstructions, prompt);
+    const selectedModelGalleryId = req.body?.selectedModelGalleryId;
+    const isThematicModelScene = Boolean(
+      selectedModelGalleryId && String(selectedModelGalleryId).startsWith('thematic_')
+    );
+    const isBagGenScene =
+      isCalcadosMode ||
+      isThematicModelScene ||
+      isBagProduct(productType || req.body?.productName, additionalInstructions, prompt);
     const bagDirectiveScene = !isBagGenScene && !basePromptWithUser.includes('PROIBIDO BOLSAS')
       ? '\n\n[REGRA MANDATÓRIA — PROIBIDO BOLSAS]: A modelo NÃO deve usar, segurar ou carregar nenhuma bolsa, bolsa de mão, bolsa tiracolo, sacola, clutch ou mochila. Mãos e ombros 100% livres de bolsas. / NO BAGS: Do not include any bag, handbag, purse, tote bag, shoulder bag, backpack, clutch or crossbody bag.'
       : '';
@@ -2237,13 +2299,20 @@ app.post('/api/generate-scene-image', async (req, res) => {
     let effectiveModelReferenceBase64 = modelReferenceBase64;
     if (generateModelViaPrompt) {
       effectiveModelReferenceBase64 = undefined;
+    } else if (isAnaMariaMode && isThematicModelScene && !isLockedGeneratedBase) {
+      const thematicDiskModel = await getThematicGalleryModelBase64(selectedModelGalleryId, presentationMode);
+      if (thematicDiskModel) {
+        effectiveModelReferenceBase64 = thematicDiskModel;
+      }
     } else if (isAnaMariaMode && selectedModelGalleryNumber && !isLockedGeneratedBase) {
       const diskModel = await getGalleryModelBase64(selectedModelGalleryNumber, presentationMode, req.body?.influencer);
       if (diskModel) {
         effectiveModelReferenceBase64 = diskModel;
       }
     } else if (isAnaMariaMode && (!effectiveModelReferenceBase64 || effectiveModelReferenceBase64.length < 50)) {
-      if (selectedModelGalleryNumber) {
+      if (isThematicModelScene) {
+        effectiveModelReferenceBase64 = await getThematicGalleryModelBase64(selectedModelGalleryId, presentationMode);
+      } else if (selectedModelGalleryNumber) {
         effectiveModelReferenceBase64 = await getGalleryModelBase64(selectedModelGalleryNumber, presentationMode, req.body?.influencer);
       }
     }
@@ -2336,6 +2405,7 @@ app.post('/api/generate-scene-image', async (req, res) => {
         clothingDescription,
         presentationMode,
         selectedMasterId,
+        selectedModelGalleryId,
         influencer: req.body?.influencer,
         bodyType,
         ultraRealism,
@@ -2371,6 +2441,7 @@ app.post('/api/generate-scene-image', async (req, res) => {
       isAniaFootwear: Boolean(!isAnaMariaMode && !isCalcadosMode && req.body?.isAniaFootwear),
       presentationMode,
       selectedMasterId,
+      selectedModelGalleryId,
       bodyType,
       ultraRealism,
       use2K,

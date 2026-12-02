@@ -273,9 +273,17 @@ export async function exportAnaMariaZip(
   const usedFileNames = new Set<string>();
   for (let i = 0; i < imagesToExport.length; i++) {
     const imgItem = imagesToExport[i];
+    const hasCustomModelOrColorLabel = Boolean(
+      imgItem.colorName &&
+        (imgItem.colorName.startsWith('Modelo ') || imgItem.colorName.includes('•'))
+    );
     const itemNamePrefix =
       imagesToExport.length > 1
-        ? `${cleanName} - Cor ${imgItem.colorGroupIndex + 1}`
+        ? hasCustomModelOrColorLabel
+          ? `${cleanName} - ${imgItem.colorName!.replace(/\s*•\s*/g, ' ')}`
+          : `${cleanName} - Cor ${imgItem.colorGroupIndex + 1}`
+        : imgItem.colorName && imgItem.colorName.startsWith('Modelo ')
+        ? `${cleanName} - ${imgItem.colorName}`
         : result.productName;
     try {
       const targetW = Boolean((imgItem as any).use2K ?? result.use2K) ? 1440 : 1080;

@@ -2,6 +2,8 @@ import {
   AnaMariaFormState,
   AnaMariaInfluencer,
   AnaMariaBodyType,
+  AnaMariaAgeGroup,
+  AnaMariaSkinTone,
   AnaMariaShoeCategory,
   AnaMariaShoeOption,
   AnaMariaVideoPromptLimit,
@@ -9,6 +11,7 @@ import {
   AnaMariaMasterId,
   AnaMariaDressInspection,
 } from './types';
+import { getThematicCategoryLabel, parseThematicModelId } from './thematicGalleryData';
 import { isBagProduct } from '../produtos2/produtos2FidelityLock';
 import {
   getMasterPromptById,
@@ -630,8 +633,8 @@ export function detectComplementaryGarment(
     if (isMale) {
       return {
         type: 'upper_only',
-        directiveTextPt: `REGRA DE PARTE DE BAIXO EM COR CONTRASTANTE HARMÔNICA (SEPARAÇÃO VISUAL PARA O ROBÔ DO TIKTOK):\nComo o produto anunciado é uma peça da parte de cima (${productName}), a peça superior deve ter EXATAMENTE a cor e detalhes da imagem de referência (1:1), enquanto a calça complementar criada pelo app DEVE SEMPRE ser em COR CONTRASTANTE que combine e fique harmônica (NUNCA da mesma cor da peça de cima: se a blusa/camisa for clara/branca, use calça escura preta/marinho/jeans escuro; se a peça de cima for preta/escura, use calça clara bege/off-white/jeans claro).`,
-        directiveTextEn: `[MANDATORY CONTRASTING BOTTOM GARMENT]: The advertised product is an upper garment (${productName}). Keep the upper garment 100% in its exact reference color, and dress the model in pants of a CONTRASTING YET HARMONIOUS COLOR (NEVER the same color as the top, so top and bottom have clear visual separation).`,
+        directiveTextPt: `REGRA DE PARTE DE BAIXO EM COR CONTRASTANTE HARMÔNICA (SEPARAÇÃO VISUAL PARA O ROBÔ DO TIKTOK):\nComo o produto anunciado é uma PEÇA DA PARTE DE CIMA (${productName}), a peça superior deve ter EXATAMENTE a cor, estampa, tecido e detalhes da Foto 1 (1:1), enquanto a calça ou bermuda masculina complementar criada pelo app DEVE SEMPRE ser em COR CONTRASTANTE que combine e fique harmônica ao estilo da cena (NUNCA da mesma cor da peça de cima: se a camisa/camiseta for branca ou clara, use calça/bermuda escura — preta, azul-marinho, grafite ou jeans escuro; se a peça de cima for preta ou escura, use calça/bermuda clara — bege, cáqui, off-white, cinza claro ou jeans claro).`,
+        directiveTextEn: `[MANDATORY CONTRASTING BOTTOM GARMENT]: The advertised product is an upper garment (${productName}). Keep the upper garment 100% in its exact reference color, and dress the model in pants or shorts matching the scene style in a CONTRASTING YET HARMONIOUS COLOR (NEVER the same color as the top — if top is light/white use dark pants/shorts; if top is black/dark use light khaki/beige/off-white/light-grey bottoms).`,
       };
     }
     return {
@@ -645,8 +648,8 @@ export function detectComplementaryGarment(
     if (isMale) {
       return {
         type: 'lower_only',
-        directiveTextPt: `REGRA DE PARTE DE CIMA EM COR CONTRASTANTE HARMÔNICA:\nComo o produto anunciado é uma peça da parte de baixo (${productName}), ela deve manter 100% a cor da foto de referência, e a camiseta masculina na parte de cima DEVE SEMPRE ser em COR CONTRASTANTE e harmônica (se a calça/bermuda for clara, camiseta preta/escura; se for escura, camiseta branca/off-white).`,
-        directiveTextEn: `[MANDATORY CONTRASTING TOP GARMENT]: The advertised product is a bottom garment (${productName}) in its exact reference color. The model wears a crew-neck t-shirt in a CONTRASTING YET HARMONIOUS COLOR (never the same color as the bottom piece).`,
+        directiveTextPt: `REGRA DE PARTE DE CIMA EM COR CONTRASTANTE HARMÔNICA:\nComo o produto anunciado é uma PEÇA DA PARTE DE BAIXO (${productName}), ela deve manter 100% a cor, modelagem e bolsos da Foto 1, e a peça masculina complementar na parte de cima (camiseta, camisa ou polo combinando com o cenário) DEVE SEMPRE ser em COR CONTRASTANTE e harmônica (NUNCA da mesma cor da parte de baixo: se a calça/bermuda for escura ou preta, use camiseta/camisa clara — branca, off-white, bege ou cinza claro; se a calça/bermuda for clara ou branca, use camiseta/camisa escura — preta, azul-marinho, verde militar ou marrom).`,
+        directiveTextEn: `[MANDATORY CONTRASTING TOP GARMENT]: The advertised product is a bottom garment (${productName}) in its exact reference color. Dress the model in a complementary masculine shirt/t-shirt/polo fitting the scenario style in a CONTRASTING YET HARMONIOUS COLOR (never the same color as the bottom piece — light top if bottom is black/dark, dark top if bottom is white/light).`,
       };
     }
     return {
@@ -701,10 +704,19 @@ export function resolveModelAttributesHierarchy(params: {
   master: ReturnType<typeof getMasterPromptById>;
   isPlusSize: boolean;
   isMale: boolean;
+  ageGroup?: AnaMariaAgeGroup;
+  skinTone?: AnaMariaSkinTone;
   additionalInstructions?: string;
   presentationMode: AnaMariaPresentationMode;
 }) {
-  const { master, isPlusSize, isMale, additionalInstructions = '' } = params;
+  const {
+    master,
+    isPlusSize,
+    isMale,
+    ageGroup = 'adulto',
+    skinTone = 'branco',
+    additionalInstructions = '',
+  } = params;
   const userText = additionalInstructions.trim();
   const lowerUser = userText.toLowerCase();
 
@@ -752,6 +764,18 @@ export function resolveModelAttributesHierarchy(params: {
     userEthnicitySummary = userText;
     userEthnicityDirectivePt = `A modelo DEVE seguir exatamente a etnia/cor de pele solicitada pelo usuário: "${userText}".`;
     userEthnicityDirectiveEnglish = `[SOVEREIGN PRIORITY 1 — SKIN COLOR MANDATE]:\nThe model MUST follow the exact ethnicity and skin color specified by the user: "${userText}".`;
+  }
+
+  if (!userEthnicityDirectivePt && skinTone === 'preto') {
+    userEthnicitySummary = isMale
+      ? 'homem negro brasileiro de pele preta autêntica'
+      : 'mulher negra brasileira com tom de pele bronze-chocolate quente';
+    userEthnicityDirectivePt = isMale
+      ? 'ETNIA SELECIONADA (PELE PRETA): O modelo DEVE ser um HOMEM NEGRO autêntico de pele preta/retinta natural com textura de pele humana real (proibido gerar homem branco/pálido).'
+      : 'ETNIA SELECIONADA (PELE PRETA): A modelo DEVE ser uma MULHER NEGRA autêntica com pele escura/bronze natural.';
+    userEthnicityDirectiveEnglish = isMale
+      ? '[DEMOGRAPHIC MANDATE — BLACK SKIN TONE]: The male model MUST be an authentic Black Brazilian man with natural dark brown/black skin tone.'
+      : '[DEMOGRAPHIC MANDATE — BLACK SKIN TONE]: The female model MUST be an authentic Black Brazilian woman with warm dark brown/bronze skin tone.';
   }
 
   // B) Cabelo
@@ -808,6 +832,12 @@ export function resolveModelAttributesHierarchy(params: {
     userAgeSummary = `${isMale ? 'homem' : 'mulher'} de ${ageNum} anos de idade`;
     userAgeDirectivePt = `A modelo DEVE ser uma ${isMale ? 'homem adulto' : 'mulher madura'} de exatamente ${ageNum} anos de idade, com fisionomia, textura de pele e maturidade corporal autênticas dessa faixa etária. Substitui a idade padrão da Mestra.`;
     userAgeDirectiveEnglish = `[SOVEREIGN PRIORITY 1 — AGE MANDATE]: The model MUST be an adult ${isMale ? 'man' : 'woman'} aged ${ageNum} years old, with authentic mature skin texture and realistic age-appropriate physical features.`;
+  } else if (ageGroup === 'idoso') {
+    userAgeSummary = isMale
+      ? 'homem idoso brasileiro (58 a 68 anos, barba e cabelos grisalhos naturais)'
+      : 'mulher idosa brasileira (58 a 68 anos, feições maduras naturais)';
+    userAgeDirectivePt = `IDADE SELECIONADA (${isMale ? 'IDOSO' : 'IDOSA'}): ${isMale ? 'O modelo DEVE ser um homem maduro/idoso' : 'A modelo DEVE ser uma senhora/idosa'} (58 a 68 anos), com cabelos grisalhos/brancos naturais e textura de pele madura autêntica.`;
+    userAgeDirectiveEnglish = `[DEMOGRAPHIC AGE MANDATE — SENIOR]: The model MUST be an authentic older/senior ${isMale ? 'man' : 'woman'} aged 58-68 with natural grey/silver hair${isMale ? '/beard' : ''} and mature skin texture.`;
   }
 
   // E) Cor do Smartphone / Celular
@@ -838,12 +868,15 @@ export function resolveModelAttributesHierarchy(params: {
   let bodySummaryLabel = '';
 
   if (isMale) {
+    const ageAdj = ageGroup === 'idoso' ? 'idoso (58 a 68 anos, barba/cabelos grisalhos)' : 'adulto';
+    const skinAdj = skinTone === 'preto' ? 'negro de pele preta' : '';
+    const extraSkinDirective = skinTone === 'preto' && !userEthnicityDirectivePt ? ` e ${userEthnicitySummary}` : '';
     if (isPlusSize || userSpecifiedPlus) {
-      resolvedBodyText = UNIVERSAL_MALE_PLUS_SIZE_MODULE;
-      bodySummaryLabel = 'um homem adulto genuinamente PLUS SIZE (manequim 52 a 56)';
+      resolvedBodyText = `${UNIVERSAL_MALE_PLUS_SIZE_MODULE}${ageGroup === 'idoso' ? '\n- IDADE SÊNIOR / IDOSO: Homem maduro/idoso (58 a 68 anos), barba/cabelos grisalhos naturais.' : ''}${skinTone === 'preto' ? '\n- ETNIA PELE PRETA: Homem negro de pele escura natural.' : ''}`;
+      bodySummaryLabel = `um homem ${[ageAdj, skinAdj, 'genuinamente PLUS SIZE (manequim 52 a 56)'].filter(Boolean).join(' ')}`;
     } else {
-      resolvedBodyText = `## 1. ESTRUTURA CORPORAL MASCULINA (ADAPTAÇÃO MASCULINA DE ${master.shortName.toUpperCase()})\nHomem brasileiro adulto (25 a 35 anos, salvo outra idade nas instruções adicionais), aparência natural, autêntica e cotidiana.\nCorpo masculino proporcional e em forma: ombros largos, peitoral e tronco alinhados, cintura masculina natural e pernas masculinas proporcionais.`;
-      bodySummaryLabel = 'um homem adulto em forma';
+      resolvedBodyText = `## 1. ESTRUTURA CORPORAL MASCULINA (ADAPTAÇÃO MASCULINA DE ${master.shortName.toUpperCase()})\nHomem brasileiro ${ageAdj}${extraSkinDirective}, aparência natural, autêntica e cotidiana.\nCorpo masculino proporcional e em forma: ombros largos, peitoral e tronco alinhados, cintura masculina natural e pernas masculinas proporcionais.`;
+      bodySummaryLabel = `um homem ${[ageAdj, skinAdj, 'em forma'].filter(Boolean).join(' ')}`;
     }
   } else if (userSpecifiedSlim) {
     resolvedBodyText = `## 1. BIOTIPO CORPORAL — PRIORIDADE 1 DO USUÁRIO (CORPO MAGRO / ESGUIO)\nA modelo DEVE apresentar silhueta esguia, magra e elegante, com cintura estreita e pernas proporcionais, conforme solicitado soberanamente pelo usuário.`;
@@ -999,7 +1032,9 @@ export function buildAnaMariaImagePrompt(
     form.selectedShoeOption,
     form.customShoeText
   );
-  const isBag = isBagProduct(form.productName, form.additionalInstructions);
+  const isThematicModel = Boolean(form.selectedModelGalleryId?.startsWith('thematic_'));
+  const parsedThematic = parseThematicModelId(form.selectedModelGalleryId);
+  const isBag = isThematicModel || isBagProduct(form.productName, form.additionalInstructions);
   const noBagDirectivePt = !isBag
     ? '\n- REGRA OBRIGATÓRIA DE ZERO BOLSAS: A modelo NÃO DEVE usar, segurar ou carregar nenhum tipo de bolsa, bolsa tiracolo, bolsa de mão, carteira, sacola, clutch ou mochila. Mãos e ombros completamente livres de bolsas. Bolsas só podem aparecer se a bolsa for o próprio produto de referência anunciado (o que NÃO é o caso aqui).'
     : '';
@@ -1107,6 +1142,8 @@ Qualidade fotográfica autêntica de smartphone moderno em alta definição 1080
     master,
     isPlusSize,
     isMale,
+    ageGroup: form.ageGroup,
+    skinTone: form.skinTone,
     additionalInstructions: form.additionalInstructions,
     presentationMode: mode,
   });
@@ -1189,51 +1226,77 @@ ${
     const isLowerOnly = complementaryInfo.type === 'lower_only';
 
     const dressDetailDirective = [imageLengthRule, imageSlitRule].filter(Boolean).join('\n');
+    const thematicSceneLabel = parsedThematic
+      ? getThematicCategoryLabel(parsedThematic.category)
+      : '';
     const garmentTypeInstruction = isDressOrOnePiece
-      ? `- O PRODUTO DA FOTO 1 É UM VESTIDO / MACACÃO / CONJUNTO COMPLETO: A modelo veste EXCLUSIVAMENTE a peça/conjunto completo da Foto 1 com máxima fidelidade 1:1 (mesmas cores exatas da foto de referência).\n` +
+      ? `- O PRODUTO DA FOTO 1 É UM VESTIDO / MACACÃO / CONJUNTO COMPLETO: ${isMale ? 'O modelo veste' : 'A modelo veste'} EXCLUSIVAMENTE a peça/conjunto completo da Foto 1 com máxima fidelidade 1:1 (mesmas cores exatas da foto de referência).\n` +
         `- ${complementaryInfo.directiveTextPt}` +
         (dressDetailDirective ? `\n${dressDetailDirective}` : '')
       : isUpperOnly
-      ? `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE CIMA (${form.productName}): A modelo veste a peça superior da Foto 1 com máxima fidelidade 1:1 na EXATA COR da foto de referência, combinada OBRIGATORIAMENTE com uma peça da parte de baixo (calça feminina elegante / calça jeans de cintura alta) em COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA (NUNCA da mesma cor da peça de cima, para que o robô do TikTok jamais confunda uma peça como continuação da outra!).\n` +
-        `- ${complementaryInfo.directiveTextPt}`
+      ? isMale
+        ? `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE CIMA MASCULINA (${form.productName}): O modelo veste a peça superior da Foto 1 com fidelidade 1:1 na EXATA COR da referência, combinada OBRIGATORIAMENTE com uma calça ou bermuda masculina complementar harmônica ao estilo da Foto 2 (${thematicSceneLabel || 'look masculino'}) SEMPRE EM COR CONTRASTANTE (NUNCA da mesma cor da camisa/camiseta de cima: se a camisa for branca/clara, calça/bermuda escura; se for preta/escura, calça/bermuda clara).\n` +
+          `- ${complementaryInfo.directiveTextPt}`
+        : `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE CIMA (${form.productName}): A modelo veste a peça superior da Foto 1 com máxima fidelidade 1:1 na EXATA COR da foto de referência, combinada OBRIGATORIAMENTE com uma peça da parte de baixo (calça feminina elegante / calça jeans de cintura alta) em COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA (NUNCA da mesma cor da peça de cima, para que o robô do TikTok jamais confunda uma peça como continuação da outra!).\n` +
+          `- ${complementaryInfo.directiveTextPt}`
       : isLowerOnly
-      ? `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE BAIXO (${form.productName}): A modelo veste a peça inferior da Foto 1 com máxima fidelidade 1:1 na EXATA COR da foto de referência, combinada OBRIGATORIAMENTE com uma parte de cima (blusa feminina elegante ou top/cropped de caimento limpo) em COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA (NUNCA da mesma cor da peça de baixo, para que o robô do TikTok jamais confunda uma peça como continuação da outra!).\n` +
-        `- ${complementaryInfo.directiveTextPt}`
+      ? isMale
+        ? `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE BAIXO MASCULINA (${form.productName}): O modelo veste a peça inferior da Foto 1 com fidelidade 1:1 na EXATA COR da referência, combinada OBRIGATORIAMENTE com uma camisa, camiseta ou polo masculina complementar harmônica ao estilo da Foto 2 (${thematicSceneLabel || 'look masculino'}) SEMPRE EM COR CONTRASTANTE (NUNCA da mesma cor da calça/bermuda: se a calça for preta/escura, camisa/camiseta clara como branca, off-white ou bege; se a calça for branca/clara, camisa/camiseta escura como preta, marinho ou verde militar).\n` +
+          `- ${complementaryInfo.directiveTextPt}`
+        : `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE BAIXO (${form.productName}): A modelo veste a peça inferior da Foto 1 com máxima fidelidade 1:1 na EXATA COR da foto de referência, combinada OBRIGATORIAMENTE com uma parte de cima (blusa feminina elegante ou top/cropped de caimento limpo) em COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA (NUNCA da mesma cor da peça de baixo, para que o robô do TikTok jamais confunda uma peça como continuação da outra!).\n` +
+          `- ${complementaryInfo.directiveTextPt}`
       : `- Reproduza com máxima fidelidade 1:1 o produto da Foto 1 na sua cor exata de referência.\n` +
         `- ${complementaryInfo.directiveTextPt}` +
         (dressDetailDirective ? `\n${dressDetailDirective}` : '');
 
     const galleryFaceFramingRule2Img = isFaceVisible
-      ? '- PRESERVAÇÃO INTEGRAL DE ROSTO, POSE E ENQUADRAMENTO DA FOTO 2 (MODO COM ROSTO UGC): Mantenha RIGOROSAMENTE o mesmo enquadramento, mesmo ângulo, mesma pose e mesmo rosto da Foto 2. O rosto da modelo DEVE APARECER IDENTICAMENTE, com a mesma face, olhos, nariz, boca, cabelo e expressão da mulher da Foto 2 (PROIBIDO cortar a cabeça ou esconder o rosto!).'
+      ? isMale
+        ? '- PRESERVAÇÃO INTEGRAL DE ROSTO, BARBA, CHAPÉU, POSE E ENQUADRAMENTO DA FOTO 2 (COM ROSTO UGC): Mantenha RIGOROSAMENTE o mesmo homem, mesmo rosto, barba/cabelos, chapéu (se houver na Foto 2), postura e enquadramento da Foto 2. O rosto do modelo DEVE aparecer identicamente à Foto 2.'
+        : '- PRESERVAÇÃO INTEGRAL DE ROSTO, POSE E ENQUADRAMENTO DA FOTO 2 (MODO COM ROSTO UGC): Mantenha RIGOROSAMENTE o mesmo enquadramento, mesmo ângulo, mesma pose e mesmo rosto da Foto 2. O rosto da modelo DEVE APARECER IDENTICAMENTE, com a mesma face, olhos, nariz, boca, cabelo e expressão da mulher da Foto 2 (PROIBIDO cortar a cabeça ou esconder o rosto!).'
+      : isMale
+      ? '- PROIBIÇÃO ABSOLUTA DE MOSTRAR ROSTO — ENQUADRAMENTO SEM ROSTO DA FOTO 2: Mantenha RIGOROSAMENTE o mesmo corte sem rosto da Foto 2 (cabeça cortada exatamente na altura do queixo/mandíbula como na Foto 2 — PROIBIDO revelar olhos, nariz ou testa, e PROIBIDO inventar celular na mão caso o modelo da Foto 2 esteja sem celular).'
       : '- PROIBIÇÃO ABSOLUTA DE MOSTRAR ROSTO — ENQUADRAMENTO SEM ROSTO DA FOTO 2 (MODO MIRROR SELFIE SEM ROSTO): Neste modo SEM ROSTO, é TERMINANTEMENTE PROIBIDO mostrar o rosto, olhos, nariz ou testa da modelo! Mantenha RIGOROSAMENTE o enquadramento sem rosto da Foto 2 (corte exato na altura da base do queixo para baixo ou rosto 100% oculto pelo celular exatamente como na Foto 2 — NUNCA desenhe ou revele cabeça ou rosto descoberto acima do queixo ou do celular!).';
 
     const galleryFaceFramingRule3Img = isFaceVisible
-      ? '- PRESERVAÇÃO INTEGRAL DA MODELO COM ROSTO DA FOTO 2 (MODO COM ROSTO UGC): A mulher fotografada DEVE SER RIGOROSAMENTE A MESMA MODELO DA FOTO 2, reproduzindo 100% a mesma identidade facial (mesmo rosto, olhos, nariz, boca e expressão da Foto 2), mesmos cabelos, mesmo tom de pele, mesmas curvas corporais e mesma postura de selfie da Foto 2.'
+      ? isMale
+        ? '- PRESERVAÇÃO INTEGRAL DO MODELO COM ROSTO DA FOTO 2 (MODO COM ROSTO UGC): O homem fotografado DEVE SER RIGOROSAMENTE O MESMO MODELO DA FOTO 2 (mesmo rosto, barba, cabelo, tom de pele e porte físico).'
+        : '- PRESERVAÇÃO INTEGRAL DA MODELO COM ROSTO DA FOTO 2 (MODO COM ROSTO UGC): A mulher fotografada DEVE SER RIGOROSAMENTE A MESMA MODELO DA FOTO 2, reproduzindo 100% a mesma identidade facial (mesmo rosto, olhos, nariz, boca e expressão da Foto 2), mesmos cabelos, mesmo tom de pele, mesmas curvas corporais e mesma postura de selfie da Foto 2.'
+      : isMale
+      ? '- PRESERVAÇÃO INTEGRAL DO MODELO DA FOTO 2 & PROIBIÇÃO DE ROSTO: Mantenha rigorosamente o mesmo corpo, tom de pele e corte na altura do queixo sem revelar rosto/olhos.'
       : '- PRESERVAÇÃO INTEGRAL DA MODELO DA FOTO 2 & PROIBIÇÃO ABSOLUTA DE ROSTO (MODO MIRROR SELFIE SEM ROSTO): A mulher fotografada DEVE SER RIGOROSAMENTE A MESMA MODELO SELECIONADA NA FOTO 2 (reproduza 100% o mesmo corpo, mesmas curvas, mesmo quadril, mesma cintura, mesmo busto, mesmas pernas, mesmo tom de pele, mesmos cabelos caindo nos ombros, mesmas mãos/acessórios e mesma postura de selfie da Foto 2). REGRA SOBERANA SEM ROSTO: É TERMINANTEMENTE PROIBIDO mostrar o rosto, olhos, nariz ou testa na imagem gerada! Mantenha o enquadramento sem rosto da Foto 2 (corte na altura da base do queixo para baixo ou rosto 100% encoberto pelo celular exatamente como na Foto 2 — NUNCA invente ou mostre rosto descoberto!).';
 
     let galleryModelPrompt = '';
 
     if (isModelScenario) {
       // MODO PADRÃO (2 FOTOS): Preserva 100% da Modelo E 100% do Cenário da Foto 2, trocando apenas a roupa pelo Produto (Foto 1)
+      const modelSubjectRule = isMale
+        ? `- O modelo gerado DEVE SER RIGOROSAMENTE O MESMO HOMEM DA FOTO 2, NA MESMA POSE E DENTRO DA MESMA LOJA / CENÁRIO DA FOTO 2${thematicSceneLabel ? ` (${thematicSceneLabel})` : ''}.\n` +
+          `- PRESERVAÇÃO INTEGRAL DO CORPO, IDADE E PELE DA FOTO 2: Mantenha 100% idênticos o porte físico (${isPlusSize ? 'corpão robusto / gordo original da Foto 2 sem emagrecer' : 'em forma proporcional da Foto 2'}), a faixa etária, o tom de pele, a barba/chapéu/relógio/cinto originais da Foto 2 e o cenário/loja completo ao fundo.`
+        : `- A modelo gerada DEVE SER RIGOROSAMENTE A MESMA MULHER DA FOTO 2, NA MESMA POSE DIANTE DO ESPELHO E DENTRO DO MESMO CÔMODO/CENÁRIO DA FOTO 2.\n` +
+          `- PRESERVAÇÃO INTEGRAL DE BIOTIPO E IDENTIDADE: ${form.ultraRealism ? 'reproduza 100% o mesmo corpo, curvas, biotipo, quadris, cintura, pernas e cabelos da Foto 2, substituindo qualquer acabamento liso/artificial da pele pelo modo Ultra Realismo ao final.' : 'reproduza com fidelidade 100% o mesmo corpo, curvas, biotipo, quadris, cintura, pernas, tom de pele natural com poros reais e cabelos (mesma cor, corte e textura da foto da modelo).'}\n` +
+          `- PRESERVAÇÃO INTEGRAL DO CENÁRIO DA FOTO 2 (CENÁRIO DA MODELO): O cômodo de fundo, paredes, piso, espelho, portas, móveis e iluminação natural DEVEM ser 100% preservados e idênticos aos da Foto 2. NÃO altere nem redesenhe o ambiente da Foto 2.`;
+
+      const shoePreserveLine = isThematicModel
+        ? '- Calçado nos pés: caso os pés apareçam na Foto 2, mantenha o calçado harmonioso do cenário ou utilize o estilo indicado pelo produto sem distorcer a barra da calça.'
+        : `- Calçado nos pés: ${shoeInfo.name} (${shoeInfo.description}), substituindo qualquer sapato/tênis original da Foto 2 caso os pés fiquem visíveis pelo comprimento original da peça (NUNCA encurte, suba ou alongue a barra da peça da Foto 1 para mostrar ou esconder os pés/calçado!).`;
+
       galleryModelPrompt = `${resolvedPriorityBlock || priorityOverrideBlock}FOTOGRAFIA COMERCIAL VERTICAL 9:16 (1080x1920) COMBINANDO RIGOROSAMENTE AS 2 FOTOS DE REFERÊNCIA:
 
 1. FOTO 1 (PRODUTO — PEÇA DE ROUPA COM FIDELIDADE 100% DE CIMA A BAIXO):
-- Vestir a modelo com a roupa da Foto 1 com fidelidade absoluta 1:1 do topo até a barra inferior (mesma cor exata, mesmo padrão de estampa sem alterar os desenhos, mesma textura do tecido, mesmas linhas de costura, recortes, babados, pregas, caimento, formato da saia/barra, comprimento exato da peça, decote, alças e mangas).
-- PROIBIÇÃO TOTAL DE ALTERAR COMPRIMENTO (NEM ALONGAR NEM ENCURTAR): O comprimento de qualquer roupa (inclusive vestido) é sempre 100% definido pela foto de referência. É TERMINANTEMENTE PROIBIDO encurtar ou alongar a peça, comer ou cortar a parte de baixo do vestido/saia, mudar o formato da barra, omitir costuras ou modificar a estampa/textura em qualquer parte da peça (nem na parte de cima nem na parte de baixo).
+- ${isMale ? 'Vestir o modelo' : 'Vestir a modelo'} com a roupa da Foto 1 com fidelidade absoluta 1:1 do topo até a barra inferior (mesma cor exata, mesmo padrão de estampa sem alterar os desenhos, mesma textura do tecido, mesmas linhas de costura, recortes, babados, pregas, caimento, formato da barra, comprimento exato da peça, decote/gola e mangas).
+- PROIBIÇÃO TOTAL DE ALTERAR COMPRIMENTO (NEM ALONGAR NEM ENCURTAR): O comprimento de qualquer roupa é sempre 100% definido pela foto de referência. É TERMINANTEMENTE PROIBIDO encurtar ou alongar a peça, cortar a parte de baixo, omitir bolsos/costuras ou modificar estampa/textura em qualquer parte da peça.
 ${garmentTypeInstruction}${productInfoSpec.hasInfo ? `\n${productInfoSpec.promptBlockPt}` : ''}
-- Calçado nos pés: ${shoeInfo.name} (${shoeInfo.description}), substituindo qualquer sapato/tênis original da Foto 2 caso os pés fiquem visíveis pelo comprimento original da peça (NUNCA encurte, suba ou alongue a barra da peça da Foto 1 para mostrar ou esconder os pés/calçado!).
-- REGRA CRÍTICA DE ISOLAMENTO TOTAL DA FOTO 1: Da Foto 1 (produto), extraia RIGOROSAMENTE apenas a peça de roupa e tecido. É TERMINANTEMENTE PROIBIDO copiar, mesclar ou misturar o rosto, a cabeça, o cabelo, a pele ou a pose da pessoa da Foto 1! Ignore 100% a pessoa da Foto 1 (ZERO mistura com o rosto da Foto 1). É TERMINANTEMENTE PROIBIDO copiar tatuagens, marcas corporais ou desenhos da pessoa da Foto 1. A modelo gerada deve ter PELE 100% LIMPA, ZERO TATUAGENS em todo o corpo (braços, mãos, pernas, colo e pescoço totalmente livres de tatuagens).
+${shoePreserveLine}
+- REGRA CRÍTICA DE ISOLAMENTO TOTAL DA FOTO 1: Da Foto 1 (produto), extraia RIGOROSAMENTE apenas a peça de roupa e tecido. É TERMINANTEMENTE PROIBIDO copiar, mesclar ou misturar o rosto, a cabeça, o cabelo, a pele, tatuagens ou a pose da pessoa da Foto 1!${isThematicModel ? '' : ' A modelo gerada deve ter PELE 100% LIMPA, ZERO TATUAGENS em todo o corpo.'}
 ${noBagDirectivePt}${noBagDirectiveEn}
 
 2. FOTO 2 (MODELO E CENÁRIO BASE ABSOLUTO — PRESERVAÇÃO INTEGRAL 1:1):
-- A modelo gerada DEVE SER RIGOROSAMENTE A MESMA MULHER DA FOTO 2, NA MESMA POSE DIANTE DO ESPELHO E DENTRO DO MESMO CÔMODO/CENÁRIO DA FOTO 2.
-- PRESERVAÇÃO INTEGRAL DE BIOTIPO E IDENTIDADE: ${form.ultraRealism ? 'reproduza 100% o mesmo corpo, curvas, biotipo, quadris, cintura, pernas e cabelos da Foto 2, substituindo qualquer acabamento liso/artificial da pele pelo modo Ultra Realismo ao final.' : 'reproduza com fidelidade 100% o mesmo corpo, curvas, biotipo, quadris, cintura, pernas, tom de pele natural com poros reais e cabelos (mesma cor, corte e textura da foto da modelo).'}
-- PRESERVAÇÃO INTEGRAL DO CENÁRIO DA FOTO 2 (CENÁRIO DA MODELO): O cômodo de fundo, paredes, piso, espelho, portas, móveis e iluminação natural DEVEM ser 100% preservados e idênticos aos da Foto 2. NÃO altere nem redesenhe o ambiente da Foto 2.
+${modelSubjectRule}
 ${galleryFaceFramingRule2Img}
-- ÚNICA MUDANÇA PERMITIDA: Substituir as roupas e o calçado que a modelo veste na Foto 2 pela peça completa da Foto 1 (preservando 100% da parte superior e 100% da parte inferior/barra da Foto 1 sem encurtar) e pelo calçado indicado (${shoeInfo.name}).
-- REILUMINAÇÃO & ZERO BORDA DE RECORTE: A roupa e o calçado trocados devem assumir 100% a iluminação, temperatura de cor e sombras do cômodo da Foto 2, sem contorno branco ou aspecto colado.${scenario24FlashRulePt}
+- ÚNICA MUDANÇA PERMITIDA: Substituir a roupa anunciada da Foto 2 pela peça completa da Foto 1 (com peça complementar obrigatoriamente em COR CONTRASTANTE caso a peça anunciada seja só de cima ou só de baixo).
+- REILUMINAÇÃO & ZERO BORDA DE RECORTE: A peça colocada no modelo deve assumir 100% a iluminação, temperatura de cor e sombras do ambiente da Foto 2, sem contorno branco ou aspecto colado.${scenario24FlashRulePt}
 
-${form.ultraRealism ? 'Qualidade fotográfica autêntica e crua de smartphone caseiro sem filtros. ZERO tatuagens.' : 'Qualidade fotográfica autêntica de smartphone moderno, textura de pele humana real com poros visíveis, acabamento fosco suave sem brilho excessivo de óleo, sem aspecto de cera ou plástico. ZERO tatuagens.'}`;
+${form.ultraRealism ? 'Qualidade fotográfica autêntica e crua sem filtros.' : 'Qualidade fotográfica autêntica de smartphone/câmera comercial, textura real da pele e tecido nítido.'}`;
     } else {
       // MODO CENÁRIO DA GALERIA (3 FOTOS): Modelo da Foto 2 fotografada nativamente dentro do Cenário Independente da Foto 3
       galleryModelPrompt = `${resolvedPriorityBlock || priorityOverrideBlock}FOTOGRAFIA COMERCIAL REALISTA VERTICAL 9:16 (1080x1920) EM EXPOSIÇÃO ÚNICA NATIVA:

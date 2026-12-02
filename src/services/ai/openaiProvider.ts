@@ -573,6 +573,7 @@ Retorne estritamente um JSON estruturado:
       isAniaFootwear = false,
       presentationMode,
       selectedMasterId,
+      selectedModelGalleryId,
       variationName = 'Variação 1',
       productType = 'produto comercial',
       correctionPrompt,
@@ -721,14 +722,19 @@ Retorne estritamente um JSON estruturado:
       const isUltraRealismEnabled = Boolean(
         ultraRealism || cleanPrompt.includes('ULTRA PHOTOREALISM')
       );
-      const isMaleOpenAI = /\bhomem adulto\b|\binfluenciador\b/i.test(cleanPrompt);
+      const isMaleOpenAI =
+        influencer === 'Homem' ||
+        /\bhomem adulto\b|\bhomem idoso\b|\binfluenciador\b|\bMESMO HOMEM DA FOTO 2\b|\bMODELO MASCULINO\b|\bpeça superior masculina\b|\bpeça da parte de baixo masculina\b/i.test(
+          cleanPrompt
+        );
       const allowsFaceOpenAI =
         presentationMode === 'com_rosto' ||
         Boolean(
           cleanPrompt &&
             (cleanPrompt.includes('MODO COM ROSTO') ||
               cleanPrompt.includes('ROSTO E ENQUADRAMENTO — MODO COM ROSTO') ||
-              cleanPrompt.includes('o rosto da modelo DEVE aparecer'))
+              cleanPrompt.includes('o rosto da modelo DEVE aparecer') ||
+              cleanPrompt.includes('o rosto do modelo DEVE aparecer'))
         );
       const ultraRealismFullOpenAI = isUltraRealismEnabled
         ? buildUltraPhotorealismBlock({
@@ -865,16 +871,36 @@ PHOTOGRAPHIC REALISM: ${isUltraRealismEnabled ? 'Authentic candid unedited real-
       } else if (isAnaMariaModel2Img) {
         baseImageFile = imageFiles[0] || null;
         const productRange = productPhotoCount > 1 ? 'Reference Images 2 and 3' : 'Reference Image 2';
+        const isThematicOpenAI = Boolean(
+          selectedModelGalleryId && String(selectedModelGalleryId).startsWith('thematic_')
+        );
         const aligned2ImgCleanPrompt = cleanPrompt
           .replace(/Foto 1\b/gi, productRange)
           .replace(/Foto 2\b/gi, 'Reference Image 1');
-        effectivePrompt = `[STRICT 2-IMAGE EDIT DIRECTIVE - GALLERY MODEL & ROOM BASE + EXACT PRODUCT CLOTHING]:
+        if (isMaleOpenAI) {
+          const isExplicitBottomMale = /PEÇA DA PARTE DE BAIXO|bottom garment/i.test(cleanPrompt);
+          const isExplicitTopMale = /PEÇA DA PARTE DE CIMA|upper-body piece|upper garment/i.test(cleanPrompt);
+          const contrastRuleMale = isExplicitBottomMale
+            ? 'Dress the man in a MASCULINE shirt/t-shirt/polo matching Reference Image 1’s store style in a STRICTLY CONTRASTING COLOR from the bottoms (if bottoms/pants/shorts are black/dark -> light/white/beige/light-grey top; if bottoms are white/light -> dark/black/navy/olive top; NEVER same color top and bottom).'
+            : isExplicitTopMale
+            ? 'Dress the man in MASCULINE pants/shorts matching Reference Image 1’s store style in a STRICTLY CONTRASTING COLOR from the top (if top is light/white -> dark pants/shorts; if top is black/dark -> light khaki/beige/off-white/light-grey bottoms; NEVER same color top and bottom).'
+            : 'Reproduce the exact advertised garment 1:1 and pair any complementary garment in a STRICTLY CONTRASTING MASCULINE COLOR matching the scene style (NEVER make top and bottom the same color).';
+          effectivePrompt = `[STRICT 2-IMAGE EDIT DIRECTIVE - MALE GALLERY MODEL & STORE/SCENE BASE + EXACT PRODUCT]:
+- REFERENCE IMAGE 1 (MAN & SCENE BASE — KEEP IDENTICAL): Preserve 100% the exact same man from Reference Image 1: exact same body mass and build (whether athletic/fit or heavy plus-size — NEVER slim down a plus-size model), exact same skin tone, exact same age/grey or dark beard, cowboy hat if present, watch, belt, hands, pose, and EXACT same store/shelves/floor/lighting/background from Reference Image 1.
+- STRICT FRAMING & FACE LOCK: ${allowsFaceOpenAI ? 'Keep the exact same visible male face, eyes, beard, expression, and hat/hair from Reference Image 1.' : 'Keep the EXACT chin-down cropped headless/faceless framing of Reference Image 1 (cropped cleanly at chin/jawline with ZERO eyes/nose/forehead — and strictly DO NOT invent or add a smartphone in his hand if Reference Image 1 is not holding a phone!).'}
+- ${productRange.toUpperCase()} (ADVERTISED GARMENT 1:1 + CONTRASTING COMPLEMENTARY PIECE): Dress the man from Reference Image 1 in the EXACT garment shown in ${productRange} (1:1 color/shade, fabric weave, stitching, pockets, collar/sleeves/hem, buttons/zippers). ${contrastRuleMale} Ignore 100% any person, face, tattoos, or background from ${productRange}.
+- SEAMLESS RELIGHTING: Match Reference Image 1's ambient lighting, shadows, and camera clarity${isThematicOpenAI ? ' (preserve all background shelves/decor/lighting of Reference Image 1 intact)' : ''}.
+
+${aligned2ImgCleanPrompt}`;
+        } else {
+          effectivePrompt = `[STRICT 2-IMAGE EDIT DIRECTIVE - GALLERY MODEL & ROOM BASE + EXACT PRODUCT CLOTHING]:
 - REFERENCE IMAGE 1 (MODEL & ROOM BASE — KEEP IDENTICAL): Preserve 100% the exact same woman (same face if visible or same phone covering face, same hair, ${isUltraRealismEnabled ? 'body curves, pose, hands — actively replacing smooth/airbrushed reference skin texture with authentic unretouched RAW living human skin per ULTRA PHOTOREALISM below' : 'skin tone, body curves, pose, hands'}) and the EXACT same room/background/mirror/lighting from Reference Image 1.
 - ${productRange.toUpperCase()} (GARMENT & EXACT COLOR ONLY): Dress the woman from Reference Image 1 in the EXACT garment shown in ${productRange}, replicating 1:1 its exact color/shade/print, cut, neckline, straps, fabric texture${fabricSpec.hasInfo ? ` (${fabricSpec.compactLineEn})` : ''}, and anti-pixelation HD textile weave (if ${productRange} is blurry, dark, or JPEG-compressed, actively de-pixelate and reconstruct razor-sharp optical weave threads matching ${fabricSpec.hasInfo ? fabricSpec.fabricSummaryLabel : 'the authentic garment material'} so the fabric texture is crisper and sharper than ${productRange} even when zoomed in). ${proportionalHemlineAnchorOpenAI} (Show harmonious matching footwear only if the visual hemline in ${productRange} leaves feet visible.) 100% IGNORE any person/background in ${productRange}.${pureDressNoShortsDirectiveOpenAI}
 - SEAMLESS GARMENT RELIGHTING & ZERO CUTOUT EDGES: Relight the swapped garment and footwear to obey Reference Image 1's exact ambient lighting, shadows, and color temperature, with natural hair/shoulder/skin blending and ZERO white outline or pasted look.
 - Zero tattoos anywhere on the skin. ${isUltraRealismEnabled ? 'Unretouched RAW candid 35mm smartphone skin realism (visible pores, fine vellus hair, subtle micro-imperfections, subtle film grain, zero smoothing).' : 'Preserve sharp iPhone 16 Pro optical clarity.'}
 
 ${aligned2ImgCleanPrompt}`;
+        }
       } else if (isAnaMariaMode && scenarioPhotoBase64) {
         if (isPovMode) {
           effectivePrompt = `[CRITICAL POV EDIT DIRECTIVE - FIRST-PERSON HANDS ON BED - MODO ANA MARIA POV]:

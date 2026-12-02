@@ -29,11 +29,24 @@ import {
   Link2,
 } from 'lucide-react';
 import {
+  AnaMariaAgeGroup,
+  AnaMariaBodyType,
   AnaMariaFormState,
   AnaMariaPresentationMode,
   AnaMariaShoeOption,
+  AnaMariaSkinTone,
+  AnaMariaThematicCategory,
   AnaMariaTheme,
 } from './types';
+import {
+  AnaMariaThematicModelItem,
+  THEMATIC_CATEGORY_OPTIONS,
+  detectMaleThematicCategory,
+  findMatchingThematicModel,
+  getThematicCategoryLabel,
+  getThematicGalleryItems,
+  getThematicModelById,
+} from './thematicGalleryData';
 import { resolveAutoShoeOptionByProductName } from './anaMariaPrompts';
 import {
   analyzeAnaMariaProductInfo,
@@ -135,6 +148,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
     | 'pockets'
     | 'elastane'
     | 'shoe'
+    | 'thematic'
     | 'influencer'
     | 'divergence'
     | null
@@ -156,6 +170,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
     | 'pockets'
     | 'elastane'
     | 'shoe'
+    | 'thematic'
     | 'influencer'
     | 'divergence'
     | null
@@ -165,6 +180,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
   const pocketsSectionRef = useRef<HTMLDivElement>(null);
   const elastaneSectionRef = useRef<HTMLDivElement>(null);
   const shoeSectionRef = useRef<HTMLDivElement>(null);
+  const thematicSectionRef = useRef<HTMLDivElement>(null);
   const influencerSectionRef = useRef<HTMLDivElement>(null);
   const actionButtonSectionRef = useRef<HTMLDivElement>(null);
   const generateButtonRef = useRef<HTMLButtonElement>(null);
@@ -175,6 +191,9 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
   const pocketsApproveBtnRef = useRef<HTMLButtonElement>(null);
   const elastaneApproveBtnRef = useRef<HTMLButtonElement>(null);
   const shoeApproveBtnRef = useRef<HTMLButtonElement>(null);
+  const thematicApproveBtnRef = useRef<HTMLButtonElement>(null);
+  const [isThematicGalleryExpanded, setIsThematicGalleryExpanded] = useState(false);
+  const [previewThematicModel, setPreviewThematicModel] = useState<AnaMariaThematicModelItem | null>(null);
 
   const scrollSmoothlyToCenter = (el: HTMLElement | null) => {
     if (!el || typeof window === 'undefined') return;
@@ -285,7 +304,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                 )
               : prev.selectedShoeOption;
 
-          return {
+          const nextState: AnaMariaFormState = {
             ...prev,
             productName: nextName,
             isProductNameApproved: canFillName ? false : prev.isProductNameApproved,
@@ -312,6 +331,10 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                 ? resolveMasterPromptByProductName(nextName)
                 : prev.selectedMasterId,
           };
+          return syncMaleThematicState(nextState, {
+            autoDetectCategory: canFillName || genderChanged || !prev.thematicCategory,
+            resetApproval: genderChanged,
+          });
         });
       }
 
@@ -419,6 +442,252 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
   const isAmetista = theme === 'ametista';
   const activeMode: AnaMariaPresentationMode = form.presentationMode || 'mirror_selfie';
   const activeMaster = getMasterPromptById(form.selectedMasterId);
+
+  const syncMaleThematicState = (
+    prev: AnaMariaFormState,
+    options?: {
+      autoDetectCategory?: boolean;
+      resetApproval?: boolean;
+      preserveMultiSelection?: boolean;
+      forcedCategory?: AnaMariaThematicCategory;
+    }
+  ): AnaMariaFormState => {
+    if (prev.influencer !== 'Homem') {
+      if (prev.selectedModelGalleryId && prev.selectedModelGalleryId.startsWith('thematic_')) {
+        return {
+          ...prev,
+          selectedModelGalleryId: undefined,
+          selectedModelGalleryNumber: undefined,
+          selectedModelGalleryUrl: undefined,
+          selectedModelGalleryBase64: undefined,
+        };
+      }
+      return prev;
+    }
+
+    const mode: AnaMariaPresentationMode = prev.presentationMode || 'mirror_selfie';
+    const nextCategory: AnaMariaThematicCategory =
+      options?.forcedCategory ||
+      (options?.autoDetectCategory || !prev.thematicCategory
+        ? detectMaleThematicCategory(prev.productName, prev.productInfo)
+        : prev.thematicCategory);
+
+    const categoryChanged = nextCategory !== prev.thematicCategory;
+    const isThematicCategoryApproved = options?.resetApproval
+      ? false
+      : categoryChanged && options?.autoDetectCategory
+      ? false
+      : Boolean(prev.isThematicCategoryApproved);
+
+    const isUseThematic = prev.useThematicGallery !== false;
+    if (mode === 'pov' || !isUseThematic) {
+      return {
+        ...prev,
+        thematicCategory: nextCategory,
+        isThematicCategoryApproved,
+        ...(prev.selectedModelGalleryId && prev.selectedModelGalleryId.startsWith('thematic_')
+          ? {
+              selectedModelGalleryId: undefined,
+              selectedModelGalleryNumber: undefined,
+              selectedModelGalleryUrl: undefined,
+              selectedModelGalleryBase64: undefined,
+            }
+          : {}),
+      };
+    }
+
+    const { items } = getThematicGalleryItems(nextCategory, mode);
+    const bodyType: AnaMariaBodyType = prev.bodyType || 'normal';
+    const ageGroup: AnaMariaAgeGroup = prev.ageGroup || 'adulto';
+    const skinTone: AnaMariaSkinTone = prev.skinTone || 'branco';
+
+    let nextIds: string[] = [];
+    let firstItem: AnaMariaThematicModelItem | undefined;
+
+    if (
+      options?.preserveMultiSelection &&
+      prev.selectedThematicModelIds &&
+      prev.selectedThematicModelIds.length > 0 &&
+      !categoryChanged
+    ) {
+      const mapped = prev.selectedThematicModelIds
+        .map((existingId) => {
+          const parsedNum = getThematicModelById(existingId)?.number;
+          if (!parsedNum) return undefined;
+          return items.find((it) => it.number === parsedNum);
+        })
+        .filter((it): it is AnaMariaThematicModelItem => Boolean(it));
+
+      const dedupIds: string[] = [];
+      for (const m of mapped) {
+        if (!dedupIds.includes(m.id)) dedupIds.push(m.id);
+      }
+      if (dedupIds.length > 0) {
+        nextIds = dedupIds;
+        firstItem = items.find((it) => it.id === dedupIds[0]) || items[0];
+      }
+    }
+
+    if (nextIds.length === 0) {
+      const matched = findMatchingThematicModel(items, bodyType, ageGroup, skinTone) || items[0];
+      if (matched) {
+        nextIds = [matched.id];
+        firstItem = matched;
+      }
+    }
+
+    return {
+      ...prev,
+      thematicCategory: nextCategory,
+      isThematicCategoryApproved,
+      useThematicGallery: true,
+      selectedThematicModelIds: nextIds,
+      modelScenarioSource: 'model',
+      generateModelViaPrompt: false,
+      selectedModelGalleryId: firstItem?.id,
+      selectedModelGalleryNumber: firstItem?.number,
+      selectedModelGalleryUrl: firstItem?.fullUrl,
+      selectedModelGalleryBase64: undefined,
+    };
+  };
+
+  const handleSelectBodyType = (bodyType: AnaMariaBodyType) => {
+    onChange((prev) =>
+      syncMaleThematicState({
+        ...prev,
+        bodyType,
+      })
+    );
+  };
+
+  const handleSelectAgeGroup = (ageGroup: AnaMariaAgeGroup) => {
+    onChange((prev) =>
+      syncMaleThematicState({
+        ...prev,
+        ageGroup,
+      })
+    );
+  };
+
+  const handleSelectSkinTone = (skinTone: AnaMariaSkinTone) => {
+    onChange((prev) =>
+      syncMaleThematicState({
+        ...prev,
+        skinTone,
+      })
+    );
+  };
+
+  const handleSelectThematicCategory = (category: AnaMariaThematicCategory) => {
+    onChange((prev) =>
+      syncMaleThematicState(
+        {
+          ...prev,
+          useThematicGallery: true,
+          isThematicCategoryApproved: true,
+        },
+        { forcedCategory: category }
+      )
+    );
+  };
+
+  const handleApproveThematicCategory = () => {
+    onChange((prev) =>
+      syncMaleThematicState({
+        ...prev,
+        isThematicCategoryApproved: true,
+      })
+    );
+  };
+
+  const handleToggleThematicModel = (item: AnaMariaThematicModelItem) => {
+    onChange((prev) => {
+      const currentIds = prev.selectedThematicModelIds || [];
+      const exists = currentIds.includes(item.id);
+      let nextIds: string[];
+      if (exists) {
+        nextIds = currentIds.length > 1 ? currentIds.filter((id) => id !== item.id) : currentIds;
+      } else {
+        nextIds = [...currentIds, item.id];
+      }
+
+      const category = prev.thematicCategory || item.category;
+      const mode: AnaMariaPresentationMode = prev.presentationMode || 'mirror_selfie';
+      const { items } = getThematicGalleryItems(category, mode);
+      const validNextIds = nextIds.filter((id) => items.some((it) => it.id === id));
+      const finalIds = validNextIds.length > 0 ? validNextIds : [item.id];
+      const primaryItem = items.find((it) => it.id === finalIds[0]) || item;
+
+      // Se apenas 1 modelo ficar selecionado na galeria, sincroniza os chips do topo com ele
+      const demographicSync =
+        finalIds.length === 1
+          ? {
+              bodyType: primaryItem.bodyType,
+              ageGroup: primaryItem.ageGroup,
+              skinTone: primaryItem.skinTone,
+            }
+          : {};
+
+      return {
+        ...prev,
+        ...demographicSync,
+        thematicCategory: category,
+        useThematicGallery: true,
+        isThematicCategoryApproved: true,
+        selectedThematicModelIds: finalIds,
+        modelScenarioSource: 'model',
+        generateModelViaPrompt: false,
+        selectedModelGalleryId: primaryItem.id,
+        selectedModelGalleryNumber: primaryItem.number,
+        selectedModelGalleryUrl: primaryItem.fullUrl,
+        selectedModelGalleryBase64: undefined,
+      };
+    });
+  };
+
+  const handleSelectAllThematicModels = () => {
+    onChange((prev) => {
+      const mode: AnaMariaPresentationMode = prev.presentationMode || 'mirror_selfie';
+      const category =
+        prev.thematicCategory || detectMaleThematicCategory(prev.productName, prev.productInfo);
+      const { items } = getThematicGalleryItems(category, mode);
+      if (items.length === 0) return prev;
+      const first = items[0];
+      return {
+        ...prev,
+        thematicCategory: category,
+        useThematicGallery: true,
+        isThematicCategoryApproved: true,
+        selectedThematicModelIds: items.map((it) => it.id),
+        modelScenarioSource: 'model',
+        generateModelViaPrompt: false,
+        selectedModelGalleryId: first.id,
+        selectedModelGalleryNumber: first.number,
+        selectedModelGalleryUrl: first.fullUrl,
+        selectedModelGalleryBase64: undefined,
+      };
+    });
+  };
+
+  const handleResetThematicAutoMatch = () => {
+    onChange((prev) =>
+      syncMaleThematicState({
+        ...prev,
+        useThematicGallery: true,
+        isThematicCategoryApproved: true,
+      })
+    );
+  };
+
+  const handleToggleUseThematicGallery = (enabled: boolean) => {
+    onChange((prev) =>
+      syncMaleThematicState({
+        ...prev,
+        useThematicGallery: enabled,
+        ...(enabled ? {} : { isThematicCategoryApproved: true }),
+      })
+    );
+  };
   const currentModelGallery = getModelGalleryForMode(activeMode, form.influencer);
 
   const selectedModelItem =
@@ -753,7 +1022,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               )
             : prev.selectedShoeOption;
 
-        return {
+        const nextState: AnaMariaFormState = {
           ...prev,
           productName: nextName,
           isProductNameApproved: shouldUpdateName ? false : prev.isProductNameApproved,
@@ -778,6 +1047,10 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               ? resolveMasterPromptByProductName(nextName)
               : prev.selectedMasterId,
         };
+        return syncMaleThematicState(nextState, {
+          autoDetectCategory: shouldUpdateName || genderChanged || !prev.thematicCategory,
+          resetApproval: genderChanged,
+        });
       });
       if (resolvedName) {
         setAutoIdentifiedBadge(true);
@@ -1007,6 +1280,17 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         descriptionDivergenceWarning: undefined,
         descriptionDivergenceField: undefined,
         isDescriptionDivergenceApproved: false,
+        thematicCategory: undefined,
+        isThematicCategoryApproved: false,
+        selectedThematicModelIds: undefined,
+        ...(prev.selectedModelGalleryId && prev.selectedModelGalleryId.startsWith('thematic_')
+          ? {
+              selectedModelGalleryId: undefined,
+              selectedModelGalleryNumber: undefined,
+              selectedModelGalleryUrl: undefined,
+              selectedModelGalleryBase64: undefined,
+            }
+          : {}),
         selectedMasterId:
           !prev.isManualMasterSelection && modeNow !== 'pov'
             ? resolveMasterPromptByProductName('')
@@ -1058,7 +1342,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               nextInfluencer
             )
           : prev.selectedShoeOption;
-      return {
+      const nextState: AnaMariaFormState = {
         ...prev,
         influencer: nextInfluencer,
         isInfluencerPending: false,
@@ -1071,6 +1355,10 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         selectedModelGalleryUrl: influencerChanged ? undefined : prev.selectedModelGalleryUrl,
         selectedModelGalleryBase64: influencerChanged ? undefined : prev.selectedModelGalleryBase64,
       };
+      return syncMaleThematicState(nextState, {
+        autoDetectCategory: true,
+        resetApproval: influencerChanged && nextInfluencer === 'Homem',
+      });
     });
   };
 
@@ -1096,10 +1384,10 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
       const shouldResetScenario = wasPov !== willBePov;
       const modeChanged = prevMode !== newMode;
 
-      // Ao trocar de modo de apresentação (ex.: Mirror Selfie -> Com Rosto UGC),
+      // Ao trocar de modo de apresentação (ex.: Sem Rosto -> Com Rosto UGC),
       // desmarca qualquer modelo da galeria anterior para que o app sorteie
-      // randomicamente uma modelo da nova galeria (a menos que o usuário marque uma depois).
-      return {
+      // randomicamente uma modelo da nova galeria (ou adapte os modelos temáticos masculinos).
+      const nextState: AnaMariaFormState = {
         ...prev,
         presentationMode: newMode,
         imageModel: resolveAutoImageModel(prev, newMode, prev.influencer),
@@ -1114,6 +1402,9 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         selectedModelGalleryUrl: modeChanged ? undefined : prev.selectedModelGalleryUrl,
         selectedModelGalleryBase64: modeChanged ? undefined : prev.selectedModelGalleryBase64,
       };
+      return nextState.influencer === 'Homem'
+        ? syncMaleThematicState(nextState, { preserveMultiSelection: true })
+        : nextState;
     });
   };
 
@@ -1231,6 +1522,32 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         Boolean(form.customShoeText && form.customShoeText.trim().length > 0))
   );
   const isInfluencerReady = !form.isInfluencerPending;
+  const isThematicActive =
+    form.influencer === 'Homem' && activeMode !== 'pov' && form.useThematicGallery !== false;
+  const isThematicReady =
+    !isThematicActive ||
+    (Boolean(form.thematicCategory) &&
+      Boolean(form.isThematicCategoryApproved) &&
+      Boolean(form.selectedThematicModelIds && form.selectedThematicModelIds.length > 0));
+
+  const activeThematicCategory: AnaMariaThematicCategory =
+    form.thematicCategory || detectMaleThematicCategory(form.productName, form.productInfo);
+  const { items: activeThematicItems, usingFallbackSemRosto: thematicUsingFallbackSemRosto } =
+    getThematicGalleryItems(activeThematicCategory, activeMode);
+  const effectiveSelectedThematicIds = (() => {
+    const valid = (form.selectedThematicModelIds || []).filter((id) =>
+      activeThematicItems.some((it) => it.id === id)
+    );
+    if (valid.length > 0) return valid;
+    const matched =
+      findMatchingThematicModel(
+        activeThematicItems,
+        form.bodyType || 'normal',
+        form.ageGroup || 'adulto',
+        form.skinTone || 'branco'
+      ) || activeThematicItems[0];
+    return matched ? [matched.id] : [];
+  })();
 
   const hasPendingApprovals =
     !isPhotosReady ||
@@ -1242,6 +1559,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
     !isPocketsReady ||
     !isElastaneReady ||
     !isShoeReady ||
+    !isThematicReady ||
     !isDivergenceResolved;
 
   const canSubmit =
@@ -1343,6 +1661,15 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
           (shoeApproveBtnRef.current || shoeSectionRef.current) as HTMLElement | null,
       };
     }
+    if (!isThematicReady) {
+      return {
+        key: 'thematic' as const,
+        warning:
+          'Confirme o Cenário Temático Masculino (toque em APROVAR ou escolha a categoria e modelos desejados)!',
+        getTargetElement: () =>
+          (thematicApproveBtnRef.current || thematicSectionRef.current) as HTMLElement | null,
+      };
+    }
     if (!isDivergenceResolved) {
       return {
         key: 'divergence' as const,
@@ -1404,6 +1731,9 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         lastGuidedStepKeyRef.current = nextStep.key;
         setScrollFocusField(nextStep.key);
         setApprovalWarning('');
+        if (nextStep.key === 'thematic') {
+          setIsThematicGalleryExpanded(true);
+        }
         window.requestAnimationFrame(() => {
           window.requestAnimationFrame(() => {
             window.setTimeout(() => {
@@ -1444,6 +1774,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
     isPocketsReady,
     isElastaneReady,
     isShoeReady,
+    isThematicReady,
     isDivergenceResolved,
     hasPendingApprovals,
     canSubmit,
@@ -2478,7 +2809,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={() => onChange((prev) => ({ ...prev, bodyType: 'normal' }))}
+              onClick={() => handleSelectBodyType('normal')}
               className={`p-3 rounded-xl border text-center transition-all cursor-pointer text-xs flex items-center justify-center gap-2 ${
                 form.bodyType === 'normal' ? activeOptionButtonClass : inactiveOptionButtonClass
               }`}
@@ -2490,7 +2821,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onChange((prev) => ({ ...prev, bodyType: 'plus_size' }))}
+              onClick={() => handleSelectBodyType('plus_size')}
               className={`p-3 rounded-xl border text-center transition-all cursor-pointer text-xs flex items-center justify-center gap-2 ${
                 form.bodyType === 'plus_size' ? activeOptionButtonClass : inactiveOptionButtonClass
               }`}
@@ -2503,9 +2834,105 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
           </div>
           {form.bodyType === 'plus_size' && (
             <p className="text-[10px] sm:text-[11px] text-zinc-400 mt-2 pl-0.5 leading-snug">
-              <span className={`font-bold ${isAmetista ? 'text-[#d4ff59]' : 'text-orange-400'}`}>✓ Plus Size Real (Fidelidade Máxima):</span> Sobrescrita corporal ativada — corpo volumoso autêntico, coxas muito grossas com celulite natural visível, seios fartos e proporções reais da referência. Preserva 100% dos acessórios, cabelo e movimentos da Mestra.
+              <span className={`font-bold ${isAmetista ? 'text-[#d4ff59]' : 'text-orange-400'}`}>✓ Plus Size Real (Fidelidade Máxima):</span>{' '}
+              {form.influencer === 'Homem'
+                ? 'Sobrescrita corporal masculina ativada — biotipo robusto autêntico (tórax amplo, barriga real e proporções de homem gordo), preservando a identidade do modelo.'
+                : 'Sobrescrita corporal ativada — corpo volumoso autêntico, coxas muito grossas com celulite natural visível, seios fartos e proporções reais da referência. Preserva 100% dos acessórios, cabelo e movimentos da Mestra.'}
             </p>
           )}
+        </div>
+      </div>
+
+      {/* ─── CARD 5A & 5B: IDADE & TOM DE PELE ─── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Idade */}
+        <div className={`${sectionCardClass} p-5 space-y-3`}>
+          <div className={`border-b pb-2 flex flex-wrap items-center justify-between gap-2 ${isAmetista ? 'border-purple-500/20' : 'border-zinc-800/80'}`}>
+            <div>
+              <h3 className="text-xs font-bold text-white uppercase tracking-wide">
+                5A. Idade
+              </h3>
+              <p className="text-[11px] text-zinc-400">
+                Adulto (padrão) ou melhor idade (idoso/idosa) — pré-seleciona o modelo automaticamente
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleSelectAgeGroup('adulto')}
+              className={`p-3 rounded-xl border text-center transition-all cursor-pointer text-xs flex items-center justify-center gap-2 ${
+                (form.ageGroup || 'adulto') === 'adulto'
+                  ? activeOptionButtonClass
+                  : inactiveOptionButtonClass
+              }`}
+            >
+              {(form.ageGroup || 'adulto') === 'adulto' && (
+                <Check className={`w-3.5 h-3.5 stroke-[3] ${checkIconColorClass}`} />
+              )}
+              <span>Adulto (Padrão)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectAgeGroup('idoso')}
+              className={`p-3 rounded-xl border text-center transition-all cursor-pointer text-xs flex items-center justify-center gap-2 ${
+                form.ageGroup === 'idoso'
+                  ? activeOptionButtonClass
+                  : inactiveOptionButtonClass
+              }`}
+            >
+              {form.ageGroup === 'idoso' && (
+                <Check className={`w-3.5 h-3.5 stroke-[3] ${checkIconColorClass}`} />
+              )}
+              <span>
+                {form.influencer === 'Homem' ? 'Idoso (Melhor Idade)' : 'Idosa (Melhor Idade)'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Tom de Pele */}
+        <div className={`${sectionCardClass} p-5 space-y-3`}>
+          <div className={`border-b pb-2 flex flex-wrap items-center justify-between gap-2 ${isAmetista ? 'border-purple-500/20' : 'border-zinc-800/80'}`}>
+            <div>
+              <h3 className="text-xs font-bold text-white uppercase tracking-wide">
+                5B. Tom de Pele
+              </h3>
+              <p className="text-[11px] text-zinc-400">
+                Selecione o tom de pele do modelo; combina automaticamente com Idade e Corpo
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleSelectSkinTone('branco')}
+              className={`p-3 rounded-xl border text-center transition-all cursor-pointer text-xs flex items-center justify-center gap-2 ${
+                (form.skinTone || 'branco') === 'branco'
+                  ? activeOptionButtonClass
+                  : inactiveOptionButtonClass
+              }`}
+            >
+              {(form.skinTone || 'branco') === 'branco' && (
+                <Check className={`w-3.5 h-3.5 stroke-[3] ${checkIconColorClass}`} />
+              )}
+              <span>Branco (Padrão)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectSkinTone('preto')}
+              className={`p-3 rounded-xl border text-center transition-all cursor-pointer text-xs flex items-center justify-center gap-2 ${
+                form.skinTone === 'preto'
+                  ? activeOptionButtonClass
+                  : inactiveOptionButtonClass
+              }`}
+            >
+              {form.skinTone === 'preto' && (
+                <Check className={`w-3.5 h-3.5 stroke-[3] ${checkIconColorClass}`} />
+              )}
+              <span>Preto</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -2640,7 +3067,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                       prev.influencer
                     )
                   : undefined;
-                return {
+                const nextState: AnaMariaFormState = {
                   ...prev,
                   productName: val,
                   isProductNameApproved: hasText,
@@ -2653,6 +3080,9 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                       ? resolveMasterPromptByProductName(val)
                       : prev.selectedMasterId,
                 };
+                return syncMaleThematicState(nextState, {
+                  autoDetectCategory: true,
+                });
               });
             }}
             placeholder="Ex: Calça Pantalona, Saia Couro, Calça Jeans, Conjunto de Academia, Vestido, Conjunto..."
@@ -3502,24 +3932,6 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               type="button"
               onClick={() => {
                 hasUserManuallySelectedImageModelRef.current = true;
-                onChange((prev) => ({ ...prev, imageModel: 'seedream_5_0_pro' }));
-              }}
-              className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between text-xs ${
-                form.imageModel === 'seedream_5_0_pro'
-                  ? activeOptionButtonClass
-                  : inactiveOptionButtonClass
-              }`}
-            >
-              <span>SeaDream 5.0 Pro</span>
-              {form.imageModel === 'seedream_5_0_pro' && (
-                <Check className={`w-4 h-4 stroke-[3] ${checkIconColorClass}`} />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                hasUserManuallySelectedImageModelRef.current = true;
                 onChange((prev) => ({ ...prev, imageModel: 'openai' }));
               }}
               className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between text-xs ${
@@ -3530,6 +3942,24 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
             >
               <span>OpenAI (Padrão)</span>
               {form.imageModel === 'openai' && (
+                <Check className={`w-4 h-4 stroke-[3] ${checkIconColorClass}`} />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                hasUserManuallySelectedImageModelRef.current = true;
+                onChange((prev) => ({ ...prev, imageModel: 'seedream_5_0_pro' }));
+              }}
+              className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between text-xs ${
+                form.imageModel === 'seedream_5_0_pro'
+                  ? activeOptionButtonClass
+                  : inactiveOptionButtonClass
+              }`}
+            >
+              <span>SeaDream 5.0 Pro</span>
+              {form.imageModel === 'seedream_5_0_pro' && (
                 <Check className={`w-4 h-4 stroke-[3] ${checkIconColorClass}`} />
               )}
             </button>
@@ -3597,7 +4027,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         </div>
       </div>
 
-      {/* ─── SELETOR DE MODO DE APRESENTAÇÃO (MIRROR SELFIE vs MODO POV vs COM ROSTO) — ALTA VISIBILIDADE ─── */}
+      {/* ─── SELETOR DE MODO DE APRESENTAÇÃO (SEM ROSTO vs MODO POV vs COM ROSTO) — ALTA VISIBILIDADE ─── */}
       <div
         className={`rounded-2xl p-4 sm:p-5 space-y-3.5 transition-all shadow-xl ${
           isAmetista
@@ -3611,7 +4041,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               Modo de Apresentação (Estilo de Gravação)
             </h3>
             <p className="text-[11px] text-zinc-300">
-              Por padrão fica em Mirror Selfie (sem mostrar do queixo para cima). Ao tocar em Modo POV, os cenários e prompts mudam automaticamente para POV na cama.
+              Por padrão fica em Sem Rosto (sem mostrar do queixo para cima). Ao tocar em Modo POV, os cenários e prompts mudam automaticamente para POV na cama.
             </p>
           </div>
           <span
@@ -3623,7 +4053,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
           >
             Ativo:{' '}
             {activeMode === 'mirror_selfie'
-              ? 'Mirror Selfie (Sem Rosto)'
+              ? 'Sem Rosto (Padrão)'
               : activeMode === 'pov'
               ? 'Modo POV (Mãos na Cama)'
               : 'Com Rosto (UGC)'}
@@ -3631,7 +4061,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {/* Botão 1: Mirror Selfie (Padrão) */}
+          {/* Botão 1: Sem Rosto (Padrão) */}
           <button
             type="button"
             onClick={() => handleSelectPresentationMode('mirror_selfie')}
@@ -3657,7 +4087,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               />
               <div>
                 <span className="text-xs font-extrabold block uppercase text-white">
-                  Mirror Selfie (Padrão)
+                  Sem Rosto (Padrão)
                 </span>
                 <span className="text-[10px] block text-zinc-200">
                   No Face · Corte no queixo
@@ -3746,6 +4176,276 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
           </button>
         </div>
       </div>
+
+      {/* ─── CENÁRIO TEMÁTICO MASCULINO (MODELO + AMBIENTE — HOMEM & NÃO-POV) ─── */}
+      {form.influencer === 'Homem' && !isPovMode && (
+        <div
+          ref={thematicSectionRef}
+          className={`rounded-2xl transition-all duration-300 overflow-hidden shadow-2xl ${
+            form.useThematicGallery === false
+              ? 'border border-zinc-800 bg-zinc-950/70'
+              : !form.isThematicCategoryApproved
+              ? 'border-2 border-amber-400/95 bg-amber-950/35 shadow-[0_0_28px_rgba(251,191,36,0.28)]'
+              : 'border-2 border-sky-400/80 bg-[#0b1f36]/95 shadow-[0_0_26px_rgba(56,189,248,0.22)]'
+          } ${
+            scrollFocusField === 'thematic' ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-zinc-950' : ''
+          }`}
+        >
+          <div className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setIsThematicGalleryExpanded((prev) => !prev)}
+              className="flex-1 min-w-[230px] flex items-center gap-3.5 text-left cursor-pointer group"
+            >
+              <div
+                className={`w-11 h-11 rounded-xl flex items-center justify-center font-black shadow-lg shrink-0 group-hover:scale-105 transition-transform ${
+                  form.useThematicGallery === false
+                    ? 'bg-zinc-800 text-zinc-300'
+                    : !form.isThematicCategoryApproved
+                    ? 'bg-amber-400 text-zinc-950'
+                    : 'bg-sky-400 text-zinc-950'
+                }`}
+              >
+                <Layers className="w-5 h-5 stroke-[2.5]" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm sm:text-base font-black uppercase tracking-wide text-white">
+                    CENÁRIO TEMÁTICO MASCULINO (MODELO + AMBIENTE)
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-zinc-900/90 text-sky-200 border border-sky-400/40">
+                    {getThematicCategoryLabel(activeThematicCategory)}
+                  </span>
+                  {form.useThematicGallery !== false && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">
+                      {effectiveSelectedThematicIds.length === 1
+                        ? `Modelo ${
+                            activeThematicItems.find((m) => m.id === effectiveSelectedThematicIds[0])?.number ?? 1
+                          } ✓`
+                        : `${effectiveSelectedThematicIds.length} modelos selecionados ✓`}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-zinc-300 mt-0.5">
+                  {form.useThematicGallery === false
+                    ? 'Desativado — usando Cenário + Modelo padrão abaixo. Clique para reativar os modelos temáticos.'
+                    : `Categoria detectada automaticamente pela peça (${getThematicCategoryLabel(
+                        activeThematicCategory
+                      )}). Toque para abrir a galeria e selecionar 1 ou vários modelos.`}
+                </p>
+              </div>
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {form.useThematicGallery !== false &&
+                (!form.isThematicCategoryApproved ? (
+                  <button
+                    ref={thematicApproveBtnRef}
+                    type="button"
+                    onClick={() => {
+                      prepareGuidedAdvanceOnApprove();
+                      handleApproveThematicCategory();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs uppercase tracking-wider shadow-lg shadow-amber-950/40 transition-all cursor-pointer flex items-center gap-1.5 animate-pulse"
+                  >
+                    <Check className="w-4 h-4 stroke-[3]" />
+                    <span>APROVAR</span>
+                  </button>
+                ) : (
+                  <span className="px-3 py-1.5 rounded-xl bg-sky-500/25 border border-sky-300/60 text-sky-200 font-black text-xs uppercase tracking-wider flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-sky-300" />
+                    <span>APROVADO ✓</span>
+                  </span>
+                ))}
+
+              <button
+                type="button"
+                onClick={() => setIsThematicGalleryExpanded((prev) => !prev)}
+                className="w-9 h-9 rounded-xl border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 flex items-center justify-center transition-all cursor-pointer"
+                title={isThematicGalleryExpanded ? 'Recolher galeria temática' : 'Abrir galeria temática'}
+              >
+                {isThematicGalleryExpanded ? (
+                  <ChevronUp className="w-4 h-4 stroke-[3]" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 stroke-[3]" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {isThematicGalleryExpanded && (
+            <div className="p-4 sm:p-5 border-t border-sky-400/25 bg-[#08101c] space-y-4">
+              {/* Abas das 4 categorias temáticas */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {THEMATIC_CATEGORY_OPTIONS.map((cat) => {
+                  const isActiveCat = activeThematicCategory === cat.id && form.useThematicGallery !== false;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => handleSelectThematicCategory(cat.id)}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        isActiveCat
+                          ? 'bg-sky-500/20 border-sky-400 text-white shadow-md shadow-sky-950/40'
+                          : 'bg-zinc-900/90 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-black uppercase tracking-wide">{cat.label}</span>
+                        {isActiveCat && <Check className="w-3.5 h-3.5 text-sky-300 stroke-[3] shrink-0" />}
+                      </div>
+                      <span className="text-[10px] text-zinc-400 block mt-0.5 leading-snug">
+                        {cat.subtitle}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Aviso de fallback Sem Rosto quando categoria ainda não possui fotos Com Rosto */}
+              {thematicUsingFallbackSemRosto && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-amber-950/40 border border-amber-400/40 text-amber-200 text-[11px] flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-amber-300" />
+                  <span>
+                    As fotos desta categoria são no estilo <strong>Sem Rosto</strong> no momento (a galeria <strong>Country</strong> já possui opção <strong>Com Rosto</strong> e <strong>Sem Rosto</strong>). Você pode gerar normalmente com estes modelos!
+                  </span>
+                </div>
+              )}
+
+              {/* Controles de Seleção Múltipla / Filtro / Fallback Manual */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleResetThematicAutoMatch}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-sky-200 border border-sky-400/40 transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Wand2 className="w-3.5 h-3.5 text-sky-300" />
+                    <span>Filtro Automático (1 Modelo)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSelectAllThematicModels}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-emerald-200 border border-emerald-400/40 transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>Selecionar Todos ({activeThematicItems.length})</span>
+                  </button>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs font-semibold text-zinc-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={form.useThematicGallery !== false}
+                    onChange={(e) => handleToggleUseThematicGallery(e.target.checked)}
+                    className="w-4 h-4 rounded accent-sky-400 cursor-pointer"
+                  />
+                  <span>Usar Cenário Temático (Desmarque para usar Itens 8 e 10 manuais)</span>
+                </label>
+              </div>
+
+              {/* Grid dos Modelos Temáticos (apenas Modelo 1, Modelo 2, etc.) */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {activeThematicItems.map((item) => {
+                  const isSelected = effectiveSelectedThematicIds.includes(item.id);
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => handleToggleThematicModel(item)}
+                      className={`relative rounded-xl overflow-hidden cursor-pointer transition-all duration-200 group border flex flex-col ${
+                        isSelected
+                          ? 'border-sky-400 ring-2 ring-sky-400 shadow-lg shadow-sky-950/70 bg-zinc-900'
+                          : 'border-zinc-800 hover:border-zinc-600 bg-zinc-950'
+                      }`}
+                    >
+                      <div className="relative aspect-[9/16] bg-zinc-900 overflow-hidden">
+                        <img
+                          src={item.thumbUrl}
+                          alt={item.title}
+                          loading="lazy"
+                          className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
+                        />
+                        {isSelected && (
+                          <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-sky-400 text-zinc-950 flex items-center justify-center shadow-md">
+                            <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreviewThematicModel(item);
+                          }}
+                          title="Ampliar modelo"
+                          className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-black/70 hover:bg-black text-white text-[10px] font-bold border border-white/20 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
+                        >
+                          Ampliar
+                        </button>
+                      </div>
+                      <div className="p-2 text-center bg-zinc-950 border-t border-zinc-800/80">
+                        <span
+                          className={`text-xs font-extrabold block ${
+                            isSelected ? 'text-sky-300' : 'text-zinc-200'
+                          }`}
+                        >
+                          {item.title}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Modal de pré-visualização ampliada do modelo temático */}
+          {previewThematicModel && (
+            <div
+              className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+              onClick={() => setPreviewThematicModel(null)}
+            >
+              <div
+                className="relative max-w-md w-full rounded-2xl overflow-hidden bg-zinc-950 border border-sky-400/50 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
+                  <span className="text-sm font-black text-white uppercase">
+                    {previewThematicModel.title} — {getThematicCategoryLabel(previewThematicModel.category)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewThematicModel(null)}
+                    className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="aspect-[9/16] max-h-[72vh] mx-auto bg-zinc-900">
+                  <img
+                    src={previewThematicModel.fullUrl}
+                    alt={previewThematicModel.title}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="p-3 border-t border-zinc-800 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleToggleThematicModel(previewThematicModel);
+                      setPreviewThematicModel(null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-zinc-950 font-black text-xs uppercase cursor-pointer"
+                  >
+                    {effectiveSelectedThematicIds.includes(previewThematicModel.id)
+                      ? 'Selecionado ✓'
+                      : 'Selecionar Modelo'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ─── CARD 8: TOQUE AQUI PARA ESCOLHER UM CENÁRIO (MANTÉM O DESTAQUE ESPECIAL QUE O USUÁRIO GOSTOU) ─── */}
       <div
@@ -4053,7 +4753,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                     activeMode === 'mirror_selfie' ? 'bg-orange-500' : 'bg-purple-500'
                   }`}
                 />
-                <span>Mirror Selfie</span>
+                <span>Sem Rosto</span>
               </button>
 
               <button
@@ -4280,7 +4980,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                       : 'bg-emerald-950/70 text-emerald-300 border-emerald-500/50'
                   }`}
                 >
-                  {activeMode === 'com_rosto' ? 'Galeria Com Rosto (UGC)' : 'Galeria Mirror Selfie (Sem Rosto)'}
+                  {activeMode === 'com_rosto' ? 'Galeria Com Rosto (UGC)' : 'Galeria Sem Rosto'}
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold hidden sm:inline-block ${
@@ -4475,7 +5175,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
             {currentModelGallery.length === 0 && form.influencer === 'Homem' ? (
               <div className="p-6 rounded-xl border border-amber-500/35 bg-amber-950/20 text-center space-y-2">
                 <p className="text-xs font-bold text-amber-200 uppercase tracking-wide">
-                  Galeria Exclusiva Masculina ({activeMode === 'com_rosto' ? 'Com Rosto UGC' : 'Mirror Selfie'})
+                  Galeria Exclusiva Masculina ({activeMode === 'com_rosto' ? 'Com Rosto UGC' : 'Sem Rosto'})
                 </p>
                 <p className="text-xs text-zinc-300">
                   As modelos femininas ficam ocultas quando Homem está marcado. Envie as fotos dos modelos masculinos para adicionarmos aqui — enquanto isso, a geração masculina via prompt já funciona de frente normalmente.
@@ -4654,6 +5354,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                 !isPocketsReady ? 'Bolsos' : '',
                 !isElastaneReady ? 'Elastano' : '',
                 !isShoeReady ? 'Tipo de Calçado' : '',
+                !isThematicReady ? 'Cenário Temático Masculino' : '',
               ]
                 .filter(Boolean)
                 .join(', ')

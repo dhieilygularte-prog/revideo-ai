@@ -22,6 +22,13 @@ import { extractTikTokProductCode } from './anaMariaProductInfo';
 import { AIProfile } from '../config/aiProfiles';
 import { SCENARIO_GALLERY_ITEMS, POV_SCENARIO_GALLERY_ITEMS } from './scenarioGalleryData';
 import { getModelGalleryForMode } from './modelGalleryData';
+import {
+  detectMaleThematicCategory,
+  findMatchingThematicModel,
+  getThematicCategoryLabel,
+  getThematicGalleryItems,
+  getThematicModelById,
+} from './thematicGalleryData';
 import { getMasterPromptById, resolveMasterPromptByProductName } from './masterPromptsData';
 import {
   MAX_HISTORY_ITEMS,
@@ -450,8 +457,11 @@ export async function resolveModelBase64(form: AnaMariaFormState): Promise<strin
   if (form.selectedModelGalleryBase64 && form.selectedModelGalleryBase64.length > 50) {
     return compressImageForFastTransfer(form.selectedModelGalleryBase64, 1024, 0.88);
   }
-  // Quando uma modelo da galeria é selecionada por número, o servidor carrega o PNG nativo em resolução máxima direto de public/models/gallery, evitando perda de qualidade JPEG (800px) e bordas de recorte.
-  if (form.selectedModelGalleryNumber) {
+  // Quando uma modelo da galeria (ou modelo temático masculino) é selecionada, o servidor carrega o arquivo nativo direto de public/models/..., evitando perda de qualidade e payload pesado.
+  if (
+    form.selectedModelGalleryNumber ||
+    (form.selectedModelGalleryId && form.selectedModelGalleryId.startsWith('thematic_'))
+  ) {
     return undefined;
   }
   const url = form.selectedModelGalleryUrl;
@@ -664,8 +674,48 @@ export function ensureAnaMariaModelAndScenario(rawForm: AnaMariaFormState): AnaM
   }
 
   // 2. Modelo:
-  // Se o usuário marcou "Desmarcar Modelo (Gerar via Prompt)", limpa qualquer modelo de foto
-  if (form.generateModelViaPrompt) {
+  const isMaleThematicActive =
+    form.influencer === 'Homem' && activeMode !== 'pov' && form.useThematicGallery !== false;
+
+  if (isMaleThematicActive) {
+    const category =
+      form.thematicCategory || detectMaleThematicCategory(form.productName, form.productInfo);
+    const { items } = getThematicGalleryItems(category, activeMode);
+    let resolvedIds = (form.selectedThematicModelIds || []).filter((id) =>
+      items.some((it) => it.id === id)
+    );
+    if (resolvedIds.length === 0 && form.selectedModelGalleryId) {
+      const parsedNum = getThematicModelById(form.selectedModelGalleryId)?.number;
+      const byNum = parsedNum ? items.find((it) => it.number === parsedNum) : undefined;
+      if (byNum) resolvedIds = [byNum.id];
+    }
+    if (resolvedIds.length === 0) {
+      const matched =
+        findMatchingThematicModel(
+          items,
+          form.bodyType || 'normal',
+          form.ageGroup || 'adulto',
+          form.skinTone || 'branco'
+        ) || items[0];
+      if (matched) resolvedIds = [matched.id];
+    }
+    const primaryItem = items.find((it) => it.id === resolvedIds[0]) || items[0];
+    form.thematicCategory = category;
+    form.selectedThematicModelIds = resolvedIds;
+    form.modelScenarioSource = 'model';
+    form.generateModelViaPrompt = false;
+    form.selectedScenarioId = undefined;
+    form.selectedScenarioNumber = undefined;
+    form.selectedScenarioUrl = undefined;
+    form.selectedScenarioBase64 = undefined;
+    if (primaryItem) {
+      form.selectedModelGalleryId = primaryItem.id;
+      form.selectedModelGalleryNumber = primaryItem.number;
+      form.selectedModelGalleryUrl = primaryItem.fullUrl;
+      form.selectedModelGalleryBase64 = undefined;
+    }
+  } else if (form.generateModelViaPrompt) {
+    // Se o usuário marcou "Desmarcar Modelo (Gerar via Prompt)", limpa qualquer modelo de foto
     form.selectedModelGalleryId = undefined;
     form.selectedModelGalleryNumber = undefined;
     form.selectedModelGalleryUrl = undefined;
@@ -1138,7 +1188,8 @@ async function executeColorImageGeneration(params: {
 
   const [activeScenarioBase64, resolvedModelBase64, { primaryPhoto, supplementaryPhotos }] =
     await Promise.all([
-      payloadSource === 'model' && overrideModelBase64
+      payloadSource === 'model' &&
+      (overrideModelBase64 || itemForm.selectedModelGalleryId?.startsWith('thematic_'))
         ? Promise.resolve(undefined)
         : resolveScenarioBase64(itemForm),
       overrideModelBase64 ? Promise.resolve(overrideModelBase64) : resolveModelBase64(itemForm),
@@ -1205,6 +1256,15 @@ async function executeColorImageGeneration(params: {
       generateModelViaPrompt: itemForm.generateModelViaPrompt,
       ultraRealism: Boolean(itemForm.ultraRealism),
       use2K: Boolean(itemForm.use2K),
+      bodyType: itemForm.bodyType,
+      ageGroup: itemForm.ageGroup,
+      skinTone: itemForm.skinTone,
+      thematicCategory: itemForm.thematicCategory,
+      thematicModelLabel:
+        itemForm.selectedModelGalleryId?.startsWith('thematic_') &&
+        itemForm.selectedModelGalleryNumber
+          ? `Modelo ${itemForm.selectedModelGalleryNumber}`
+          : undefined,
       audit,
     },
     imagePrompt,
@@ -1249,13 +1309,16 @@ export async function runAnaMariaPipeline(
   });
   const master = getMasterPromptById(form0.selectedMasterId);
   const activeMode = form0.presentationMode || (master.isPov ? 'pov' : 'mirror_selfie');
+  const isMaleThematicActive =
+    form0.influencer === 'Homem' && activeMode !== 'pov' && form0.useThematicGallery !== false;
 
   // Se todas as cores compartilham o mesmo cenário mas modelos diferentes, a Cor 1 também precisa usar o cenário da galeria
   if (
     shouldGenerateAllColorsAtOnce &&
     sameScenarioForAllColors &&
     !sameModelForAllColors &&
-    activeMode !== 'pov'
+    activeMode !== 'pov' &&
+    !isMaleThematicActive
   ) {
     form0.modelScenarioSource = 'gallery';
   }
@@ -1293,193 +1356,331 @@ export async function runAnaMariaPipeline(
     dressInspection,
   });
 
-  // 2. Geração da Cor 1 (e das demais cores em seguida caso "Gerar em uma cor por vez" esteja em Não)
+  // 2. Geração das imagens (em lote temático masculino quando aplicável, ou lote multi-cor padrão)
   onProgress('image_generation', 35);
-  const totalToGenerate = shouldGenerateAllColorsAtOnce ? colorGroups.length : 1;
-  onStatusMessage(
-    totalToGenerate > 1
-      ? `Gerando imagem 1 de ${totalToGenerate} (${firstColorGroup.colorName})...`
-      : `Gerando imagem vertical 9:16${form0.selectedScenarioNumber ? ` no Cenário ${form0.selectedScenarioNumber}` : ''}...`
-  );
 
-  const firstGen = await executeColorImageGeneration({
-    itemForm: form0,
-    colorPhotos: firstColorPhotos,
-    colorGroupIndex: 0,
-    colorName: firstColorGroup.colorName,
-    totalColors: colorGroups.length,
-    dressInspection,
-    aiProfile,
-    onFallback: () =>
-      onStatusMessage(
-        'OpenAI retornou erro — mudando automaticamente para SeaDream 5.0 Pro e gerando novamente...'
-      ),
-    onRetryStatus: (msg) => onStatusMessage(msg),
-  });
+  let firstGen!: Awaited<ReturnType<typeof executeColorImageGeneration>>;
+  const generatedImages: AnaMariaGeneratedImageItem[] = [];
 
-  const generatedImages: AnaMariaGeneratedImageItem[] = [firstGen.item];
+  if (isMaleThematicActive) {
+    const thematicCategory =
+      form0.thematicCategory || detectMaleThematicCategory(form0.productName, form0.productInfo);
+    const { items: thematicPool } = getThematicGalleryItems(thematicCategory, activeMode);
+    const selectedModels = (form0.selectedThematicModelIds || [])
+      .map((id) => thematicPool.find((m) => m.id === id))
+      .filter((m, idx, arr): m is NonNullable<typeof m> => Boolean(m) && arr.indexOf(m) === idx);
 
-  if (shouldGenerateAllColorsAtOnce && colorGroups.length > 1) {
-    const usedModelIds = new Set<string>();
-    const usedModelNumbers = new Set<number>();
-    if (form0.selectedModelGalleryId) usedModelIds.add(form0.selectedModelGalleryId);
-    if (typeof form0.selectedModelGalleryNumber === 'number') {
-      usedModelNumbers.add(form0.selectedModelGalleryNumber);
+    if (selectedModels.length === 0) {
+      const fallbackModel =
+        findMatchingThematicModel(
+          thematicPool,
+          form0.bodyType || 'normal',
+          form0.ageGroup || 'adulto',
+          form0.skinTone || 'branco'
+        ) || thematicPool[0];
+      if (fallbackModel) selectedModels.push(fallbackModel);
     }
 
-    const usedScenarioIds = new Set<string>();
-    const usedScenarioNumbers = new Set<number>();
-    if (form0.selectedScenarioId) usedScenarioIds.add(form0.selectedScenarioId);
-    if (typeof form0.selectedScenarioNumber === 'number') {
-      usedScenarioNumbers.add(form0.selectedScenarioNumber);
-    }
+    const targetColorGroups = shouldGenerateAllColorsAtOnce
+      ? colorGroups.map((group, colorIdx) => ({ group, colorIdx }))
+      : [{ group: firstColorGroup, colorIdx: 0 }];
 
-    const needsFirstImageAsModelBase =
-      sameModelForAllColors && (sameScenarioForAllColors || Boolean(form0.generateModelViaPrompt));
-    const cachedFirstImageB64 = needsFirstImageAsModelBase
-      ? await compressImageForFastTransfer(firstGen.item.imageUrl, 864, 0.88)
-      : undefined;
-
-    let lastModelId = form0.selectedModelGalleryId;
-    let lastModelNumber = form0.selectedModelGalleryNumber;
-    let lastScenarioId = form0.selectedScenarioId;
-    let lastScenarioNumber = form0.selectedScenarioNumber;
-
-    const remainingPlans = colorGroups.slice(1).map((group, offsetIdx) => {
-      const colorIdx = offsetIdx + 1;
+    const thematicTasks = targetColorGroups.flatMap(({ group, colorIdx }) => {
       const colorPhotos = getActiveColorGroupPhotos(allPhotos, colorGroups, colorIdx);
+      return selectedModels.map((tModel) => {
+        const taskLabel =
+          targetColorGroups.length > 1
+            ? `${group.colorName} • ${tModel.title}`
+            : selectedModels.length > 1
+            ? tModel.title
+            : group.colorName;
 
-      let nextModelId = form0.selectedModelGalleryId;
-      let nextModelNumber = form0.selectedModelGalleryNumber;
-      let nextModelUrl = form0.selectedModelGalleryUrl;
-      let nextGenerateViaPrompt = Boolean(form0.generateModelViaPrompt);
+        const taskForm: AnaMariaFormState = {
+          ...form0,
+          referencePhotos: colorPhotos,
+          thematicCategory,
+          bodyType: tModel.bodyType,
+          ageGroup: tModel.ageGroup,
+          skinTone: tModel.skinTone,
+          selectedThematicModelIds: [tModel.id],
+          selectedModelGalleryId: tModel.id,
+          selectedModelGalleryNumber: tModel.number,
+          selectedModelGalleryUrl: tModel.fullUrl,
+          selectedModelGalleryBase64: undefined,
+          selectedScenarioId: undefined,
+          selectedScenarioNumber: undefined,
+          selectedScenarioUrl: undefined,
+          selectedScenarioBase64: undefined,
+          modelScenarioSource: 'model',
+          generateModelViaPrompt: false,
+        };
 
-      if (!sameModelForAllColors) {
-        const isEclectic = rawForm.eclecticMode !== false;
-        const chosenModel = pickDistinctGalleryModel(
-          activeMode,
-          usedModelIds,
-          usedModelNumbers,
-          lastModelId,
-          lastModelNumber,
-          isEclectic,
-          form0.influencer
-        );
-        if (chosenModel) {
-          nextModelId = chosenModel.id;
-          nextModelNumber = chosenModel.number;
-          nextModelUrl = chosenModel.fullUrl;
-          usedModelIds.add(chosenModel.id);
-          usedModelNumbers.add(chosenModel.number);
-          lastModelId = chosenModel.id;
-          lastModelNumber = chosenModel.number;
-        }
-        nextGenerateViaPrompt = false;
-      }
-
-      let nextScenarioId = form0.selectedScenarioId;
-      let nextScenarioNumber = form0.selectedScenarioNumber;
-      let nextScenarioUrl = form0.selectedScenarioUrl;
-      let nextScenarioBase64 = form0.selectedScenarioBase64;
-
-      if (!sameScenarioForAllColors) {
-        const chosenScenario = pickDistinctGalleryScenario(
-          activeMode,
-          usedScenarioIds,
-          usedScenarioNumbers,
-          lastScenarioId,
-          lastScenarioNumber
-        );
-        if (chosenScenario) {
-          nextScenarioId = chosenScenario.id;
-          nextScenarioNumber = chosenScenario.number;
-          nextScenarioUrl = chosenScenario.fullUrl;
-          nextScenarioBase64 = undefined;
-          usedScenarioIds.add(chosenScenario.id);
-          usedScenarioNumbers.add(chosenScenario.number);
-          lastScenarioId = chosenScenario.id;
-          lastScenarioNumber = chosenScenario.number;
-        }
-      }
-
-      const itemForm: AnaMariaFormState = {
-        ...form0,
-        referencePhotos: colorPhotos,
-        selectedModelGalleryId: nextModelId,
-        selectedModelGalleryNumber: nextModelNumber,
-        selectedModelGalleryUrl: nextModelUrl,
-        selectedScenarioId: nextScenarioId,
-        selectedScenarioNumber: nextScenarioNumber,
-        selectedScenarioUrl: nextScenarioUrl,
-        selectedScenarioBase64: nextScenarioBase64,
-        generateModelViaPrompt: nextGenerateViaPrompt,
-        modelScenarioSource:
-          sameModelForAllColors && sameScenarioForAllColors ? 'model' : 'gallery',
-      };
-
-      const useFirstAsFullBase = sameModelForAllColors && sameScenarioForAllColors;
-
-      return {
-        colorIdx,
-        group,
-        colorPhotos,
-        itemForm,
-        overrideModelBase64:
-          useFirstAsFullBase || (sameModelForAllColors && form0.generateModelViaPrompt)
-            ? cachedFirstImageB64
-            : undefined,
-        overrideModelScenarioSource: (useFirstAsFullBase ? 'model' : 'gallery') as
-          | 'model'
-          | 'gallery',
-        displayScenarioId: useFirstAsFullBase ? form0.selectedScenarioId : nextScenarioId,
-        displayScenarioNumber: useFirstAsFullBase
-          ? form0.selectedScenarioNumber
-          : nextScenarioNumber,
-        displayModelScenarioSource: useFirstAsFullBase
-          ? (form0.modelScenarioSource || 'model')
-          : ('gallery' as const),
-        lockSameModelAndScenarioNote: useFirstAsFullBase,
-      };
+        return {
+          colorIdx,
+          colorPhotos,
+          taskLabel,
+          modelTitle: tModel.title,
+          taskForm,
+          prevColorName: colorIdx > 0 ? colorGroups[colorIdx - 1]?.colorName : undefined,
+        };
+      });
     });
 
-    const resultsByIdx = new Array<AnaMariaGeneratedImageItem>(remainingPlans.length);
-    let completed = 1;
-    const concurrency = 2;
-
-    for (let i = 0; i < remainingPlans.length; i += concurrency) {
-      const chunk = remainingPlans.slice(i, i + concurrency);
-      await Promise.all(
-        chunk.map(async (plan, cIdx) => {
-          const gen = await executeColorImageGeneration({
-            itemForm: plan.itemForm,
-            colorPhotos: plan.colorPhotos,
-            colorGroupIndex: plan.colorIdx,
-            colorName: plan.group.colorName,
-            totalColors: colorGroups.length,
-            prevColorName: colorGroups[plan.colorIdx - 1]?.colorName,
-            dressInspection,
-            aiProfile,
-            overrideModelBase64: plan.overrideModelBase64,
-            overrideModelScenarioSource: plan.overrideModelScenarioSource,
-            displayScenarioId: plan.displayScenarioId,
-            displayScenarioNumber: plan.displayScenarioNumber,
-            displayModelScenarioSource: plan.displayModelScenarioSource,
-            lockSameModelAndScenarioNote: plan.lockSameModelAndScenarioNote,
-            onRetryStatus: (msg) => onStatusMessage(msg),
-          });
-          resultsByIdx[i + cIdx] = gen.item;
-          completed++;
-          const pct = Math.min(96, 35 + Math.round((completed / totalToGenerate) * 60));
-          onProgress('image_generation', pct);
-          onStatusMessage(
-            `Gerando imagens das cores (${completed}/${totalToGenerate} concluídas)...`
-          );
-        })
+    if (thematicTasks.length > 0) {
+      const firstTask = thematicTasks[0];
+      onStatusMessage(
+        thematicTasks.length > 1
+          ? `Gerando modelo 1 de ${thematicTasks.length} (${firstTask.modelTitle} · ${getThematicCategoryLabel(
+              thematicCategory
+            )})...`
+          : `Gerando imagem vertical 9:16 (${firstTask.modelTitle} · ${getThematicCategoryLabel(
+              thematicCategory
+            )})...`
       );
-    }
 
-    for (const item of resultsByIdx) {
-      if (item) generatedImages.push(item);
+      firstGen = await executeColorImageGeneration({
+        itemForm: firstTask.taskForm,
+        colorPhotos: firstTask.colorPhotos,
+        colorGroupIndex: firstTask.colorIdx,
+        colorName: firstTask.taskLabel,
+        totalColors: colorGroups.length,
+        prevColorName: firstTask.prevColorName,
+        dressInspection,
+        aiProfile,
+        onFallback: () =>
+          onStatusMessage(
+            'OpenAI retornou erro — mudando automaticamente para SeaDream 5.0 Pro e gerando novamente...'
+          ),
+        onRetryStatus: (msg) => onStatusMessage(msg),
+      });
+      generatedImages.push(firstGen.item);
+
+      const remainingThematicTasks = thematicTasks.slice(1);
+      if (remainingThematicTasks.length > 0) {
+        const resultsByIdx = new Array<AnaMariaGeneratedImageItem>(remainingThematicTasks.length);
+        let completed = 1;
+        const concurrency = 2;
+
+        for (let i = 0; i < remainingThematicTasks.length; i += concurrency) {
+          const chunk = remainingThematicTasks.slice(i, i + concurrency);
+          await Promise.all(
+            chunk.map(async (task, cIdx) => {
+              const gen = await executeColorImageGeneration({
+                itemForm: task.taskForm,
+                colorPhotos: task.colorPhotos,
+                colorGroupIndex: task.colorIdx,
+                colorName: task.taskLabel,
+                totalColors: colorGroups.length,
+                prevColorName: task.prevColorName,
+                dressInspection,
+                aiProfile,
+                onRetryStatus: (msg) => onStatusMessage(msg),
+              });
+              resultsByIdx[i + cIdx] = gen.item;
+              completed++;
+              const pct = Math.min(96, 35 + Math.round((completed / thematicTasks.length) * 60));
+              onProgress('image_generation', pct);
+              onStatusMessage(
+                `Gerando modelos temáticos (${completed}/${thematicTasks.length} concluídas — ${task.modelTitle})...`
+              );
+            })
+          );
+        }
+
+        for (const item of resultsByIdx) {
+          if (item) generatedImages.push(item);
+        }
+      }
+    }
+  }
+
+  if (generatedImages.length === 0) {
+    const totalToGenerate = shouldGenerateAllColorsAtOnce ? colorGroups.length : 1;
+    onStatusMessage(
+      totalToGenerate > 1
+        ? `Gerando imagem 1 de ${totalToGenerate} (${firstColorGroup.colorName})...`
+        : `Gerando imagem vertical 9:16${form0.selectedScenarioNumber ? ` no Cenário ${form0.selectedScenarioNumber}` : ''}...`
+    );
+
+    firstGen = await executeColorImageGeneration({
+      itemForm: form0,
+      colorPhotos: firstColorPhotos,
+      colorGroupIndex: 0,
+      colorName: firstColorGroup.colorName,
+      totalColors: colorGroups.length,
+      dressInspection,
+      aiProfile,
+      onFallback: () =>
+        onStatusMessage(
+          'OpenAI retornou erro — mudando automaticamente para SeaDream 5.0 Pro e gerando novamente...'
+        ),
+      onRetryStatus: (msg) => onStatusMessage(msg),
+    });
+
+    generatedImages.push(firstGen.item);
+
+    if (shouldGenerateAllColorsAtOnce && colorGroups.length > 1) {
+      const usedModelIds = new Set<string>();
+      const usedModelNumbers = new Set<number>();
+      if (form0.selectedModelGalleryId) usedModelIds.add(form0.selectedModelGalleryId);
+      if (typeof form0.selectedModelGalleryNumber === 'number') {
+        usedModelNumbers.add(form0.selectedModelGalleryNumber);
+      }
+
+      const usedScenarioIds = new Set<string>();
+      const usedScenarioNumbers = new Set<number>();
+      if (form0.selectedScenarioId) usedScenarioIds.add(form0.selectedScenarioId);
+      if (typeof form0.selectedScenarioNumber === 'number') {
+        usedScenarioNumbers.add(form0.selectedScenarioNumber);
+      }
+
+      const needsFirstImageAsModelBase =
+        sameModelForAllColors && (sameScenarioForAllColors || Boolean(form0.generateModelViaPrompt));
+      const cachedFirstImageB64 = needsFirstImageAsModelBase
+        ? await compressImageForFastTransfer(firstGen.item.imageUrl, 864, 0.88)
+        : undefined;
+
+      let lastModelId = form0.selectedModelGalleryId;
+      let lastModelNumber = form0.selectedModelGalleryNumber;
+      let lastScenarioId = form0.selectedScenarioId;
+      let lastScenarioNumber = form0.selectedScenarioNumber;
+
+      const remainingPlans = colorGroups.slice(1).map((group, offsetIdx) => {
+        const colorIdx = offsetIdx + 1;
+        const colorPhotos = getActiveColorGroupPhotos(allPhotos, colorGroups, colorIdx);
+
+        let nextModelId = form0.selectedModelGalleryId;
+        let nextModelNumber = form0.selectedModelGalleryNumber;
+        let nextModelUrl = form0.selectedModelGalleryUrl;
+        let nextGenerateViaPrompt = Boolean(form0.generateModelViaPrompt);
+
+        if (!sameModelForAllColors) {
+          const isEclectic = rawForm.eclecticMode !== false;
+          const chosenModel = pickDistinctGalleryModel(
+            activeMode,
+            usedModelIds,
+            usedModelNumbers,
+            lastModelId,
+            lastModelNumber,
+            isEclectic,
+            form0.influencer
+          );
+          if (chosenModel) {
+            nextModelId = chosenModel.id;
+            nextModelNumber = chosenModel.number;
+            nextModelUrl = chosenModel.fullUrl;
+            usedModelIds.add(chosenModel.id);
+            usedModelNumbers.add(chosenModel.number);
+            lastModelId = chosenModel.id;
+            lastModelNumber = chosenModel.number;
+          }
+          nextGenerateViaPrompt = false;
+        }
+
+        let nextScenarioId = form0.selectedScenarioId;
+        let nextScenarioNumber = form0.selectedScenarioNumber;
+        let nextScenarioUrl = form0.selectedScenarioUrl;
+        let nextScenarioBase64 = form0.selectedScenarioBase64;
+
+        if (!sameScenarioForAllColors) {
+          const chosenScenario = pickDistinctGalleryScenario(
+            activeMode,
+            usedScenarioIds,
+            usedScenarioNumbers,
+            lastScenarioId,
+            lastScenarioNumber
+          );
+          if (chosenScenario) {
+            nextScenarioId = chosenScenario.id;
+            nextScenarioNumber = chosenScenario.number;
+            nextScenarioUrl = chosenScenario.fullUrl;
+            nextScenarioBase64 = undefined;
+            usedScenarioIds.add(chosenScenario.id);
+            usedScenarioNumbers.add(chosenScenario.number);
+            lastScenarioId = chosenScenario.id;
+            lastScenarioNumber = chosenScenario.number;
+          }
+        }
+
+        const itemForm: AnaMariaFormState = {
+          ...form0,
+          referencePhotos: colorPhotos,
+          selectedModelGalleryId: nextModelId,
+          selectedModelGalleryNumber: nextModelNumber,
+          selectedModelGalleryUrl: nextModelUrl,
+          selectedScenarioId: nextScenarioId,
+          selectedScenarioNumber: nextScenarioNumber,
+          selectedScenarioUrl: nextScenarioUrl,
+          selectedScenarioBase64: nextScenarioBase64,
+          generateModelViaPrompt: nextGenerateViaPrompt,
+          modelScenarioSource:
+            sameModelForAllColors && sameScenarioForAllColors ? 'model' : 'gallery',
+        };
+
+        const useFirstAsFullBase = sameModelForAllColors && sameScenarioForAllColors;
+
+        return {
+          colorIdx,
+          group,
+          colorPhotos,
+          itemForm,
+          overrideModelBase64:
+            useFirstAsFullBase || (sameModelForAllColors && form0.generateModelViaPrompt)
+              ? cachedFirstImageB64
+              : undefined,
+          overrideModelScenarioSource: (useFirstAsFullBase ? 'model' : 'gallery') as
+            | 'model'
+            | 'gallery',
+          displayScenarioId: useFirstAsFullBase ? form0.selectedScenarioId : nextScenarioId,
+          displayScenarioNumber: useFirstAsFullBase
+            ? form0.selectedScenarioNumber
+            : nextScenarioNumber,
+          displayModelScenarioSource: useFirstAsFullBase
+            ? (form0.modelScenarioSource || 'model')
+            : ('gallery' as const),
+          lockSameModelAndScenarioNote: useFirstAsFullBase,
+        };
+      });
+
+      const resultsByIdx = new Array<AnaMariaGeneratedImageItem>(remainingPlans.length);
+      let completed = 1;
+      const concurrency = 2;
+
+      for (let i = 0; i < remainingPlans.length; i += concurrency) {
+        const chunk = remainingPlans.slice(i, i + concurrency);
+        await Promise.all(
+          chunk.map(async (plan, cIdx) => {
+            const gen = await executeColorImageGeneration({
+              itemForm: plan.itemForm,
+              colorPhotos: plan.colorPhotos,
+              colorGroupIndex: plan.colorIdx,
+              colorName: plan.group.colorName,
+              totalColors: colorGroups.length,
+              prevColorName: colorGroups[plan.colorIdx - 1]?.colorName,
+              dressInspection,
+              aiProfile,
+              overrideModelBase64: plan.overrideModelBase64,
+              overrideModelScenarioSource: plan.overrideModelScenarioSource,
+              displayScenarioId: plan.displayScenarioId,
+              displayScenarioNumber: plan.displayScenarioNumber,
+              displayModelScenarioSource: plan.displayModelScenarioSource,
+              lockSameModelAndScenarioNote: plan.lockSameModelAndScenarioNote,
+              onRetryStatus: (msg) => onStatusMessage(msg),
+            });
+            resultsByIdx[i + cIdx] = gen.item;
+            completed++;
+            const pct = Math.min(96, 35 + Math.round((completed / totalToGenerate) * 60));
+            onProgress('image_generation', pct);
+            onStatusMessage(
+              `Gerando imagens das cores (${completed}/${totalToGenerate} concluídas)...`
+            );
+          })
+        );
+      }
+
+      for (const item of resultsByIdx) {
+        if (item) generatedImages.push(item);
+      }
     }
   }
 
@@ -1529,6 +1730,11 @@ export async function runAnaMariaPipeline(
     dressInspection,
     influencer: form0.influencer,
     bodyType: form0.bodyType,
+    ageGroup: form0.ageGroup || 'adulto',
+    skinTone: form0.skinTone || 'branco',
+    thematicCategory: isMaleThematicActive ? form0.thematicCategory : undefined,
+    selectedThematicModelIds: isMaleThematicActive ? form0.selectedThematicModelIds : undefined,
+    useThematicGallery: form0.useThematicGallery,
     additionalInstructions: form0.additionalInstructions,
     imageModel: firstGen.item.imageModel,
     videoPromptLimit: form0.videoPromptLimit,
@@ -1583,8 +1789,11 @@ export async function regenerateAnaMariaImage(params: {
   }
 
   const { prompt, shoeDescription } = buildAnaMariaImagePrompt(effectiveForm, 'hall_espelho', dressInspection);
+  const skipScenarioForThematic =
+    (effectiveForm.modelScenarioSource || 'model') === 'model' &&
+    Boolean(effectiveForm.selectedModelGalleryId?.startsWith('thematic_'));
   const [activeScenarioBase64, activeModelBase64, { primaryPhoto, supplementaryPhotos }] = await Promise.all([
-    resolveScenarioBase64(effectiveForm),
+    skipScenarioForThematic ? Promise.resolve(undefined) : resolveScenarioBase64(effectiveForm),
     resolveModelBase64(effectiveForm),
     prepareProductPhotosForPayload(effectiveForm.referencePhotos),
   ]);
@@ -1761,14 +1970,19 @@ async function generateAnaMariaColorVariation(params: {
       ? refImg.generateModelViaPrompt
       : Boolean(result.generateModelViaPrompt);
 
-  const scenarioPool = activeMode === 'pov' ? POV_SCENARIO_GALLERY_ITEMS : SCENARIO_GALLERY_ITEMS;
-  let nextScenarioId = refScenarioId;
-  let nextScenarioNumber = refScenarioNumber;
-  let nextScenarioUrl = scenarioPool.find(
-    (s) => s.id === refScenarioId || s.number === refScenarioNumber
-  )?.fullUrl;
+  const isThematicVariation =
+    result.influencer === 'Homem' &&
+    activeMode !== 'pov' &&
+    result.useThematicGallery !== false;
 
-  if (!keepScenario) {
+  const scenarioPool = activeMode === 'pov' ? POV_SCENARIO_GALLERY_ITEMS : SCENARIO_GALLERY_ITEMS;
+  let nextScenarioId = isThematicVariation ? undefined : refScenarioId;
+  let nextScenarioNumber = isThematicVariation ? undefined : refScenarioNumber;
+  let nextScenarioUrl = isThematicVariation
+    ? undefined
+    : scenarioPool.find((s) => s.id === refScenarioId || s.number === refScenarioNumber)?.fullUrl;
+
+  if (!keepScenario && !isThematicVariation) {
     const usedSIds = new Set<string>();
     const usedSNums = new Set<number>();
     if (refScenarioId) usedSIds.add(refScenarioId);
@@ -1795,8 +2009,47 @@ async function generateAnaMariaColorVariation(params: {
   let nextModelNumber = refModelNumber;
   let nextModelUrl = refModelUrl;
   let effectiveGenerateViaPrompt = refGenerateViaPrompt;
+  let nextBodyType = refImg?.bodyType ?? result.bodyType;
+  let nextAgeGroup = refImg?.ageGroup ?? result.ageGroup ?? 'adulto';
+  let nextSkinTone = refImg?.skinTone ?? result.skinTone ?? 'branco';
+  const varThematicCategory =
+    refImg?.thematicCategory ||
+    result.thematicCategory ||
+    detectMaleThematicCategory(result.productName, result.productInfo);
 
-  if (!keepModel) {
+  if (isThematicVariation) {
+    const { items: varPool } = getThematicGalleryItems(varThematicCategory, activeMode);
+    if (varPool.length > 0) {
+      let chosenThematic = keepModel
+        ? varPool.find((m) => m.id === refModelId || m.number === refModelNumber)
+        : undefined;
+      if (!keepModel) {
+        const usedMIds = new Set<string>();
+        if (refModelId) usedMIds.add(refModelId);
+        for (const prevItem of result.generatedImages || []) {
+          if (prevItem.selectedModelGalleryId) usedMIds.add(prevItem.selectedModelGalleryId);
+        }
+        chosenThematic =
+          varPool.find((m) => !usedMIds.has(m.id)) ||
+          varPool.find((m) => m.id !== refModelId) ||
+          varPool[0];
+      }
+      if (!chosenThematic) {
+        chosenThematic =
+          findMatchingThematicModel(varPool, nextBodyType, nextAgeGroup, nextSkinTone) ||
+          varPool[0];
+      }
+      if (chosenThematic) {
+        nextModelId = chosenThematic.id;
+        nextModelNumber = chosenThematic.number;
+        nextModelUrl = chosenThematic.fullUrl;
+        nextBodyType = chosenThematic.bodyType;
+        nextAgeGroup = chosenThematic.ageGroup;
+        nextSkinTone = chosenThematic.skinTone;
+        effectiveGenerateViaPrompt = false;
+      }
+    }
+  } else if (!keepModel) {
     const usedMIds = new Set<string>();
     const usedMNums = new Set<number>();
     if (refModelId) usedMIds.add(refModelId);
@@ -1829,7 +2082,8 @@ async function generateAnaMariaColorVariation(params: {
       ? await compressImageForFastTransfer(refBaseUrl, 864, 0.88)
       : undefined;
 
-  const effectiveSource: 'gallery' | 'model' = useRefImageAsModelAndRoom ? 'model' : 'gallery';
+  const effectiveSource: 'gallery' | 'model' =
+    useRefImageAsModelAndRoom || isThematicVariation ? 'model' : 'gallery';
 
   const nextForm: AnaMariaFormState = {
     productInfo: result.productInfo,
@@ -1838,7 +2092,13 @@ async function generateAnaMariaColorVariation(params: {
     productName: result.productName,
     referencePhotos: activeColorPhotos,
     influencer: result.influencer,
-    bodyType: result.bodyType,
+    bodyType: nextBodyType,
+    ageGroup: nextAgeGroup,
+    skinTone: nextSkinTone,
+    thematicCategory: isThematicVariation ? varThematicCategory : undefined,
+    selectedThematicModelIds:
+      isThematicVariation && nextModelId ? [nextModelId] : result.selectedThematicModelIds,
+    useThematicGallery: result.useThematicGallery,
     additionalInstructions: result.additionalInstructions,
     imageModel: result.imageModel,
     videoPromptLimit: result.videoPromptLimit,
@@ -1858,11 +2118,17 @@ async function generateAnaMariaColorVariation(params: {
     customShoeText: result.customShoeText,
   };
 
+  const variationBaseColorName = nextColorGroup?.colorName || `Cor ${nextColorIdx + 1}`;
+  const variationDisplayColorName =
+    isThematicVariation && nextModelNumber
+      ? `${variationBaseColorName} • Modelo ${nextModelNumber}`
+      : variationBaseColorName;
+
   const gen = await executeColorImageGeneration({
     itemForm: nextForm,
     colorPhotos: activeColorPhotos,
     colorGroupIndex: nextColorIdx,
-    colorName: nextColorGroup?.colorName || `Cor ${nextColorIdx + 1}`,
+    colorName: variationDisplayColorName,
     totalColors: colorGroups.length,
     prevColorName: prevColorGroup?.colorName,
     dressInspection: result.dressInspection,
@@ -1871,7 +2137,11 @@ async function generateAnaMariaColorVariation(params: {
     overrideModelScenarioSource: effectiveSource,
     displayScenarioId: useRefImageAsModelAndRoom ? refScenarioId : nextScenarioId,
     displayScenarioNumber: useRefImageAsModelAndRoom ? refScenarioNumber : nextScenarioNumber,
-    displayModelScenarioSource: useRefImageAsModelAndRoom ? refSource : 'gallery',
+    displayModelScenarioSource: useRefImageAsModelAndRoom
+      ? refSource
+      : isThematicVariation
+      ? 'model'
+      : 'gallery',
     lockSameModelAndScenarioNote: useRefImageAsModelAndRoom,
   });
 

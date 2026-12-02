@@ -2,6 +2,9 @@ import { TokenUsageStats } from '../types';
 
 export type AnaMariaInfluencer = 'Mulher' | 'Homem';
 export type AnaMariaBodyType = 'normal' | 'plus_size';
+export type AnaMariaAgeGroup = 'adulto' | 'idoso';
+export type AnaMariaSkinTone = 'branco' | 'preto';
+export type AnaMariaThematicCategory = 'tatico' | 'country' | 'social' | 'casual';
 export type AnaMariaImageModel =
   | 'seedream_5_0_pro'
   | 'openai';
@@ -57,6 +60,13 @@ export interface AnaMariaFormState {
   isInfluencerPending?: boolean; // true quando nem foto nem descrição identificaram claramente Homem/Mulher (aguarda clique manual)
   isInfluencerAutoDetected?: boolean; // true quando o app identificou automaticamente o gênero pela descrição ou pela foto
   bodyType: AnaMariaBodyType; // Padrão: 'normal'
+  ageGroup?: AnaMariaAgeGroup; // Padrão: 'adulto'
+  skinTone?: AnaMariaSkinTone; // Padrão: 'branco'
+  thematicCategory?: AnaMariaThematicCategory; // Cenário temático masculino (tatico | country | social | casual)
+  isThematicCategoryApproved?: boolean; // true quando o usuário aprova ou escolhe ativamente o cenário temático
+  selectedThematicModelIds?: string[]; // IDs selecionados na galeria temática masculina (1 ou múltiplos)
+  isThematicSelectionManual?: boolean; // true quando o usuário clicou manualmente na galeria temática
+  useThematicGallery?: boolean; // Padrão: true quando Homem (usa cenários temáticos masculinos)
   additionalInstructions: string; // Prioridade máxima
   imageModel: AnaMariaImageModel; // Padrão: 'openai'
   videoPromptLimit: AnaMariaVideoPromptLimit; // Padrão: 'unlimited'
@@ -127,6 +137,11 @@ export interface AnaMariaGeneratedImageItem {
   eclecticMode?: boolean;
   ultraRealism?: boolean;
   use2K?: boolean;
+  bodyType?: AnaMariaBodyType;
+  ageGroup?: AnaMariaAgeGroup;
+  skinTone?: AnaMariaSkinTone;
+  thematicCategory?: AnaMariaThematicCategory;
+  thematicModelLabel?: string;
   audit?: AnaMariaAudit;
 }
 
@@ -142,6 +157,11 @@ export interface AnaMariaResultState {
   eclecticMode?: boolean;
   ultraRealism?: boolean;
   use2K?: boolean;
+  ageGroup?: AnaMariaAgeGroup;
+  skinTone?: AnaMariaSkinTone;
+  thematicCategory?: AnaMariaThematicCategory;
+  selectedThematicModelIds?: string[];
+  useThematicGallery?: boolean;
   productLink?: string;
   productCode?: string;
   productVideoUrl?: string;

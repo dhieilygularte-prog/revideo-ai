@@ -53,6 +53,7 @@ import {
 } from './anaMariaBank';
 import { resolveKlingFixedVideoPrompt } from './anaMariaPrompts';
 import { getMasterPromptById } from './masterPromptsData';
+import { getThematicCategoryLabel } from './thematicGalleryData';
 import { VideoFidelityAuditor } from '../produtos2/VideoFidelityAuditor';
 import { AIProfile } from '../config/aiProfiles';
 
@@ -502,9 +503,17 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
 
   const handleDownloadSpecificImage = async (item: AnaMariaGeneratedImageItem) => {
     try {
+      const hasCustomModelOrColorLabel = Boolean(
+        item.colorName &&
+          (item.colorName.startsWith('Modelo ') || item.colorName.includes('•'))
+      );
       const namePrefix =
         imagesList.length > 1
-          ? `${result.productName} - Cor ${item.colorGroupIndex + 1}`
+          ? hasCustomModelOrColorLabel
+            ? `${result.productName} - ${item.colorName!.replace(/\s*•\s*/g, ' ')}`
+            : `${result.productName} - Cor ${item.colorGroupIndex + 1}`
+          : item.colorName && item.colorName.startsWith('Modelo ')
+          ? `${result.productName} - ${item.colorName}`
           : result.productName;
       await downloadAnaMariaSingleImage(
         item.imageUrl,
@@ -573,7 +582,18 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
           productName: result.productName,
           referencePhotos: activePhotos,
           influencer: result.influencer,
-          bodyType: result.bodyType,
+          bodyType: activeImageItem.bodyType ?? result.bodyType,
+          ageGroup: activeImageItem.ageGroup ?? result.ageGroup,
+          skinTone: activeImageItem.skinTone ?? result.skinTone,
+          thematicCategory: activeImageItem.thematicCategory ?? result.thematicCategory,
+          useThematicGallery: result.useThematicGallery,
+          selectedThematicModelIds: (
+            activeImageItem.selectedModelGalleryId ?? result.selectedModelGalleryId
+          )?.startsWith('thematic_')
+            ? [
+                (activeImageItem.selectedModelGalleryId ?? result.selectedModelGalleryId)!,
+              ]
+            : result.selectedThematicModelIds,
           presentationMode: result.presentationMode,
           selectedMasterId: result.selectedMasterId,
           additionalInstructions: result.additionalInstructions,
@@ -628,7 +648,18 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
           productName: result.productName,
           referencePhotos: activePhotos,
           influencer: result.influencer,
-          bodyType: result.bodyType,
+          bodyType: activeImageItem.bodyType ?? result.bodyType,
+          ageGroup: activeImageItem.ageGroup ?? result.ageGroup,
+          skinTone: activeImageItem.skinTone ?? result.skinTone,
+          thematicCategory: activeImageItem.thematicCategory ?? result.thematicCategory,
+          useThematicGallery: result.useThematicGallery,
+          selectedThematicModelIds: (
+            activeImageItem.selectedModelGalleryId ?? result.selectedModelGalleryId
+          )?.startsWith('thematic_')
+            ? [
+                (activeImageItem.selectedModelGalleryId ?? result.selectedModelGalleryId)!,
+              ]
+            : result.selectedThematicModelIds,
           presentationMode: result.presentationMode,
           selectedMasterId: result.selectedMasterId,
           additionalInstructions: result.additionalInstructions,
@@ -682,7 +713,18 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
           productName: result.productName,
           referencePhotos: activePhotos,
           influencer: result.influencer,
-          bodyType: result.bodyType,
+          bodyType: activeImageItem.bodyType ?? result.bodyType,
+          ageGroup: activeImageItem.ageGroup ?? result.ageGroup,
+          skinTone: activeImageItem.skinTone ?? result.skinTone,
+          thematicCategory: activeImageItem.thematicCategory ?? result.thematicCategory,
+          useThematicGallery: result.useThematicGallery,
+          selectedThematicModelIds: (
+            activeImageItem.selectedModelGalleryId ?? result.selectedModelGalleryId
+          )?.startsWith('thematic_')
+            ? [
+                (activeImageItem.selectedModelGalleryId ?? result.selectedModelGalleryId)!,
+              ]
+            : result.selectedThematicModelIds,
           presentationMode: result.presentationMode,
           selectedMasterId: result.selectedMasterId,
           additionalInstructions: result.additionalInstructions,
@@ -825,17 +867,24 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
       ? 'Modo POV'
       : result.presentationMode === 'com_rosto'
       ? 'Com Rosto (UGC)'
-      : 'Mirror Selfie';
+      : 'Sem Rosto';
   const resolveModelDisplay = (item: AnaMariaGeneratedImageItem) =>
-    item.generateModelViaPrompt
+    item.thematicModelLabel
+      ? item.thematicModelLabel
+      : item.selectedModelGalleryId?.startsWith('thematic_') &&
+        item.selectedModelGalleryNumber !== undefined
+      ? `Modelo ${item.selectedModelGalleryNumber}`
+      : item.generateModelViaPrompt
       ? 'Via Prompt'
       : item.selectedModelGalleryNumber !== undefined
       ? item.selectedModelGalleryNumber
       : 'Automática';
   const resolveScenarioDisplay = (item: AnaMariaGeneratedImageItem) =>
-    result.presentationMode === 'pov' ||
-    item.generateModelViaPrompt ||
-    item.modelScenarioSource === 'gallery'
+    item.selectedModelGalleryId?.startsWith('thematic_')
+      ? `Temático (${getThematicCategoryLabel(item.thematicCategory || result.thematicCategory)})`
+      : result.presentationMode === 'pov' ||
+        item.generateModelViaPrompt ||
+        item.modelScenarioSource === 'gallery'
       ? item.selectedScenarioNumber ?? 'Automático'
       : 'Da Modelo';
 
@@ -1001,7 +1050,9 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
             <div className="flex items-center gap-2">
               <Palette className="w-4 h-4 text-sky-400" />
               <h3 className="text-xs sm:text-sm font-black text-white uppercase tracking-wide">
-                Cores Geradas ({imagesList.length} imagem{imagesList.length === 1 ? '' : 'ns'} • 1 Prompt)
+                {!result.hasMultipleColors
+                  ? `Modelos Gerados (${imagesList.length} imagens • 1 Prompt)`
+                  : `Cores Geradas (${imagesList.length} imagem${imagesList.length === 1 ? '' : 'ns'} • 1 Prompt)`}
               </h3>
             </div>
             <span className="text-[11px] text-zinc-400">
@@ -1503,7 +1554,7 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
                       ? 'Modo POV'
                       : result.presentationMode === 'com_rosto'
                       ? 'Com Rosto'
-                      : 'Mirror Selfie'}
+                      : 'Sem Rosto'}
                     )
                   </span>
                   {hasCopiedPromptOnce && (
