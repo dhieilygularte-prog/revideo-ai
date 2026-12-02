@@ -1643,6 +1643,25 @@ async function getThematicGalleryModelBase64(
         return dataUri;
       }
     }
+    // Fallback HTTP caso o runtime serverless não monte public/ diretamente no cwd
+    const origin = process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : 'https://www.auroratopcreator.online';
+    for (const folder of Array.from(new Set([modeFromId, preferredFolder, 'sem_rosto']))) {
+      try {
+        const url = `${origin}/models/thematic/${category}/${folder}/${numStr}.jpg`;
+        const resp = await fetch(url);
+        if (resp.ok) {
+          const arrBuf = await resp.arrayBuffer();
+          const rawUri = `data:image/jpeg;base64,${Buffer.from(arrBuf).toString('base64')}`;
+          const dataUri = await optimizeImageDataUriForGeneration(rawUri, 1280, 90);
+          galleryModelMemoryCache.set(cacheKey, dataUri);
+          return dataUri;
+        }
+      } catch {
+        // tenta próxima pasta
+      }
+    }
   } catch (err) {
     console.warn('Erro ao carregar modelo temático no backend:', err);
   }

@@ -1555,8 +1555,20 @@ export default function App() {
     setAnaMariaStatusMessage('Iniciando geração no Modo Ana Maria...');
 
     try {
-      const { runAnaMariaPipeline } = await import('./anamaria/anaMariaPipeline');
-      const res = await runAnaMariaPipeline(
+      let runAnaMariaPipelineFn: typeof import('./anamaria/anaMariaPipeline')['runAnaMariaPipeline'];
+      try {
+        const mod = await import('./anamaria/anaMariaPipeline');
+        runAnaMariaPipelineFn = mod.runAnaMariaPipeline;
+      } catch (importErr: any) {
+        console.error('Erro ao carregar módulo Ana Maria:', importErr);
+        setAnaMariaErrorMessage(
+          'Uma nova atualização do site foi publicada enquanto esta aba estava aberta. Atualize a página (Ctrl+Shift+R) para carregar a versão mais recente e tente novamente.'
+        );
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      const res = await runAnaMariaPipelineFn(
         anaMariaForm,
         {
           onProgress: (_step, pct) => setAnaMariaProgressPercent(pct),
@@ -1573,23 +1585,13 @@ export default function App() {
       playCompletionSound(1);
     } catch (err: any) {
       console.error('Erro na execução do Modo Ana Maria:', err);
-      const isChunkError =
-        err?.message?.includes('dynamically imported module') ||
-        err?.message?.includes('Failed to fetch') ||
-        err?.name === 'ChunkLoadError';
-
-      if (isChunkError) {
-        setAnaMariaErrorMessage(
-          'Nova versão do app detectada! Recarregando a página automaticamente para sincronizar os novos arquivos...'
-        );
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        setTimeout(() => {
-          window.location.reload();
-        }, 1200);
-      } else {
-        setAnaMariaErrorMessage(err?.message || 'Falha ao processar no Modo Ana Maria.');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
+      const rawMsg = String(err?.message || '');
+      const friendlyMsg =
+        rawMsg.includes('Failed to fetch') || rawMsg.includes('NetworkError')
+          ? 'Falha temporária de conexão com o servidor durante a geração. Seus dados e fotos foram mantidos — clique em "Gerar Vídeo" novamente.'
+          : rawMsg || 'Falha ao processar no Modo Ana Maria.';
+      setAnaMariaErrorMessage(friendlyMsg);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setIsProcessingAnaMaria(false);
     }

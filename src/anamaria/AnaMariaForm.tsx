@@ -192,8 +192,16 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
   const elastaneApproveBtnRef = useRef<HTMLButtonElement>(null);
   const shoeApproveBtnRef = useRef<HTMLButtonElement>(null);
   const thematicApproveBtnRef = useRef<HTMLButtonElement>(null);
+  const progressBarSectionRef = useRef<HTMLDivElement>(null);
   const [isThematicGalleryExpanded, setIsThematicGalleryExpanded] = useState(false);
   const [previewThematicModel, setPreviewThematicModel] = useState<AnaMariaThematicModelItem | null>(null);
+
+  useEffect(() => {
+    if (!isProcessing) return;
+    window.requestAnimationFrame(() => {
+      progressBarSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }, [isProcessing]);
 
   const scrollSmoothlyToCenter = (el: HTMLElement | null) => {
     if (!el || typeof window === 'undefined') return;
@@ -4186,7 +4194,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               ? 'border border-zinc-800 bg-zinc-950/70'
               : !form.isThematicCategoryApproved
               ? 'border-2 border-amber-400/95 bg-amber-950/35 shadow-[0_0_28px_rgba(251,191,36,0.28)]'
-              : 'border-2 border-sky-400/80 bg-[#0b1f36]/95 shadow-[0_0_26px_rgba(56,189,248,0.22)]'
+              : 'border-2 border-emerald-400/80 bg-[#071f17]/95 shadow-[0_0_26px_rgba(16,185,129,0.22)]'
           } ${
             scrollFocusField === 'thematic' ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-zinc-950' : ''
           }`}
@@ -4203,7 +4211,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                     ? 'bg-zinc-800 text-zinc-300'
                     : !form.isThematicCategoryApproved
                     ? 'bg-amber-400 text-zinc-950'
-                    : 'bg-sky-400 text-zinc-950'
+                    : 'bg-emerald-400 text-zinc-950'
                 }`}
               >
                 <Layers className="w-5 h-5 stroke-[2.5]" />
@@ -4213,7 +4221,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                   <h3 className="text-sm sm:text-base font-black uppercase tracking-wide text-white">
                     CENÁRIO TEMÁTICO MASCULINO (MODELO + AMBIENTE)
                   </h3>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-zinc-900/90 text-sky-200 border border-sky-400/40">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-zinc-900/90 text-emerald-200 border border-emerald-400/40">
                     {getThematicCategoryLabel(activeThematicCategory)}
                   </span>
                   {form.useThematicGallery !== false && (
@@ -4252,8 +4260,8 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                     <span>APROVAR</span>
                   </button>
                 ) : (
-                  <span className="px-3 py-1.5 rounded-xl bg-sky-500/25 border border-sky-300/60 text-sky-200 font-black text-xs uppercase tracking-wider flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-sky-300" />
+                  <span className="px-3 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-300/60 text-emerald-200 font-black text-xs uppercase tracking-wider flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
                     <span>APROVADO ✓</span>
                   </span>
                 ))}
@@ -4261,7 +4269,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               <button
                 type="button"
                 onClick={() => setIsThematicGalleryExpanded((prev) => !prev)}
-                className="w-9 h-9 rounded-xl border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 flex items-center justify-center transition-all cursor-pointer"
+                className="w-9 h-9 rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 flex items-center justify-center transition-all cursor-pointer"
                 title={isThematicGalleryExpanded ? 'Recolher galeria temática' : 'Abrir galeria temática'}
               >
                 {isThematicGalleryExpanded ? (
@@ -4274,7 +4282,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
           </div>
 
           {isThematicGalleryExpanded && (
-            <div className="p-4 sm:p-5 border-t border-sky-400/25 bg-[#08101c] space-y-4">
+            <div className="p-4 sm:p-5 border-t border-emerald-400/25 bg-[#05120d] space-y-4">
               {/* Abas das 4 categorias temáticas */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {THEMATIC_CATEGORY_OPTIONS.map((cat) => {
@@ -4286,13 +4294,13 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                       onClick={() => handleSelectThematicCategory(cat.id)}
                       className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                         isActiveCat
-                          ? 'bg-sky-500/20 border-sky-400 text-white shadow-md shadow-sky-950/40'
+                          ? 'bg-emerald-500/20 border-emerald-400 text-white shadow-md shadow-emerald-950/40'
                           : 'bg-zinc-900/90 border-zinc-800 text-zinc-300 hover:border-zinc-600'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
                         <span className="text-xs font-black uppercase tracking-wide">{cat.label}</span>
-                        {isActiveCat && <Check className="w-3.5 h-3.5 text-sky-300 stroke-[3] shrink-0" />}
+                        {isActiveCat && <Check className="w-3.5 h-3.5 text-emerald-300 stroke-[3] shrink-0" />}
                       </div>
                       <span className="text-[10px] text-zinc-400 block mt-0.5 leading-snug">
                         {cat.subtitle}
@@ -4318,9 +4326,9 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                   <button
                     type="button"
                     onClick={handleResetThematicAutoMatch}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-sky-200 border border-sky-400/40 transition-colors flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-emerald-200 border border-emerald-400/40 transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Wand2 className="w-3.5 h-3.5 text-sky-300" />
+                    <Wand2 className="w-3.5 h-3.5 text-emerald-300" />
                     <span>Filtro Automático (1 Modelo)</span>
                   </button>
                   <button
@@ -4338,7 +4346,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                     type="checkbox"
                     checked={form.useThematicGallery !== false}
                     onChange={(e) => handleToggleUseThematicGallery(e.target.checked)}
-                    className="w-4 h-4 rounded accent-sky-400 cursor-pointer"
+                    className="w-4 h-4 rounded accent-emerald-400 cursor-pointer"
                   />
                   <span>Usar Cenário Temático (Desmarque para usar Itens 8 e 10 manuais)</span>
                 </label>
@@ -4354,7 +4362,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                       onClick={() => handleToggleThematicModel(item)}
                       className={`relative rounded-xl overflow-hidden cursor-pointer transition-all duration-200 group border flex flex-col ${
                         isSelected
-                          ? 'border-sky-400 ring-2 ring-sky-400 shadow-lg shadow-sky-950/70 bg-zinc-900'
+                          ? 'border-emerald-400 ring-2 ring-emerald-400 shadow-lg shadow-emerald-950/70 bg-zinc-900'
                           : 'border-zinc-800 hover:border-zinc-600 bg-zinc-950'
                       }`}
                     >
@@ -4366,7 +4374,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                           className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                         />
                         {isSelected && (
-                          <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-sky-400 text-zinc-950 flex items-center justify-center shadow-md">
+                          <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-emerald-400 text-zinc-950 flex items-center justify-center shadow-md">
                             <Check className="w-3.5 h-3.5 stroke-[3]" />
                           </div>
                         )}
@@ -4385,7 +4393,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                       <div className="p-2 text-center bg-zinc-950 border-t border-zinc-800/80">
                         <span
                           className={`text-xs font-extrabold block ${
-                            isSelected ? 'text-sky-300' : 'text-zinc-200'
+                            isSelected ? 'text-emerald-300' : 'text-zinc-200'
                           }`}
                         >
                           {item.title}
@@ -4405,7 +4413,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               onClick={() => setPreviewThematicModel(null)}
             >
               <div
-                className="relative max-w-md w-full rounded-2xl overflow-hidden bg-zinc-950 border border-sky-400/50 shadow-2xl"
+                className="relative max-w-md w-full rounded-2xl overflow-hidden bg-zinc-950 border border-emerald-400/50 shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
@@ -4434,7 +4442,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                       handleToggleThematicModel(previewThematicModel);
                       setPreviewThematicModel(null);
                     }}
-                    className="px-4 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-zinc-950 font-black text-xs uppercase cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-black text-xs uppercase cursor-pointer"
                   >
                     {effectiveSelectedThematicIds.includes(previewThematicModel.id)
                       ? 'Selecionado ✓'
@@ -5248,13 +5256,15 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         )}
       </div>
 
-      {/* ─── BARRA DE PROGRESSO COM GIF IGUAL AO MODO PRODUTOS 2.0 ─── */}
+      {/* ─── BARRA DE PROGRESSO COM ANIMAÇÃO IGUAL AO MODO PRODUTOS 2.0 ─── */}
       {isProcessing && (
-        <ProgressBar
-          currentStep="generating_images"
-          progressPercent={progressPercent}
-          statusMessage={statusMessage || 'Gerando vídeo no Modo Ana Maria...'}
-        />
+        <div ref={progressBarSectionRef}>
+          <ProgressBar
+            currentStep="generating_images"
+            progressPercent={progressPercent}
+            statusMessage={statusMessage || 'Gerando vídeo no Modo Ana Maria...'}
+          />
+        </div>
       )}
 
       {/* ─── BOTÃO DE AÇÃO: RESOLVER PENDÊNCIAS (OPACO/AMARELO E ROLÁVEL ATÉ O TOPO) → GERAR VÍDEO ─── */}
