@@ -561,12 +561,24 @@ export interface ComplementaryGarmentInfo {
   directiveTextEn: string;
 }
 
+export function shouldKeepMaleHandOutOfPocket(additionalInstructions: string = ''): boolean {
+  return !/m[aã]os?\s+n[oa]s?\s+bolsos?|hands?\s+in\s+pockets?/i.test(additionalInstructions);
+}
+
+export function shouldTuckInMaleTop(additionalInstructions: string = ''): boolean {
+  return !/\b(por\s+fora|solta\s+por\s+fora|camisa\s+solta|camiseta\s+solta|untucked)\b/i.test(
+    additionalInstructions
+  );
+}
+
 /**
  * REGRA UNIVERSAL DE PEÇAS COMPLEMENTARES E CONTRASTE OBRIGATÓRIO DE COR (MODO ANA MARIA)
  * - Quando a peça gerada for da parte de baixo (calça, bermuda, saia, short), a parte de cima criada pelo app
  *   DEVE SEMPRE ser em COR CONTRASTANTE mas que combine e fique harmônica (para o robô do TikTok não confundir uma peça com a outra).
  * - Quando a peça gerada for da parte de cima (blusa, top, cropped, camisa, jaqueta, etc.), a parte de baixo criada pelo app
  *   DEVE SEMPRE ser em COR CONTRASTANTE mas que combine e fique harmônica.
+ * - Quando a peça à venda for uma peça de baixo MASCULINA avulsa (bermuda, short, calça), a camisa/camiseta complementar deve ficar POR DENTRO
+ *   da peça de baixo (salvo se o usuário pedir por fora nas instruções adicionais).
  * - Porém, quando for um CONJUNTO (ex: bermuda e saia, calça e blusinha, calça e top, calça e blusa, bermuda e blusa, conjunto de academia, etc.)
  *   ou peça de corpo inteiro (vestido, macacão), AMBAS as peças são reproduzidas 100% como na imagem de referência (mesmas cores exatas da foto de referência).
  */
@@ -584,10 +596,10 @@ export function detectComplementaryGarment(
   // Detecta CONJUNTO explicitamente (ex: "conjunto", "calça e blusinha", "calça e top", "calça e blusa", "bermuda e blusa", "bermuda e saia", etc.)
   const isConjunto =
     /\b(conjunto|conjuntinho)\b/i.test(combined) ||
-    /\b(cal[cç]a|bermuda|short|shorts|saia)\s+(?:e|com|\+)\s+(?:blusa|blusinha|top|cropped|camisa|regata|jaqueta|colete|casaco|blazer)\b/i.test(
+    /\b(cal[cç]a|bermuda|short|shorts|saia)\s+(?:e|com|\+)\s+(?:blusa|blusinha|top|cropped|camisa|camiseta|polo|regata|jaqueta|colete|casaco|blazer)\b/i.test(
       combined
     ) ||
-    /\b(blusa|blusinha|top|cropped|camisa|regata|jaqueta|colete|casaco|blazer)\s+(?:e|com|\+)\s+(?:cal[cç]a|bermuda|short|shorts|saia)\b/i.test(
+    /\b(blusa|blusinha|top|cropped|camisa|camiseta|polo|regata|jaqueta|colete|casaco|blazer)\s+(?:e|com|\+)\s+(?:cal[cç]a|bermuda|short|shorts|saia)\b/i.test(
       combined
     ) ||
     /\bbermuda\s+e\s+saia\b/i.test(combined);
@@ -646,10 +658,17 @@ export function detectComplementaryGarment(
 
   if (isLower && !isUpper) {
     if (isMale) {
+      const wantsTuckIn = shouldTuckInMaleTop(additionalInstructions);
+      const tuckInPt = wantsTuckIn
+        ? `\n- REGRA OBRIGATÓRIA DE CAMISA/CAMISETA POR DENTRO (EXIBIÇÃO DA CINTURA E CÓS): A camisa, camiseta ou polo masculina complementar DEVE obrigatoriamente ficar colocada POR DENTRO da ${productName || 'bermuda/calça'} (tucked inside waistband), deixando todo o cós, elástico/botão, cordão, passantes e bolsos superiores/frontais da peça à venda 100% visíveis e descobertos. É TERMINANTEMENTE PROIBIDO deixar a camisa solta por fora cobrindo a cintura ou a parte superior da bermuda/calça.`
+        : '';
+      const tuckInEn = wantsTuckIn
+        ? ' [MANDATORY TUCKED-IN SHIRT]: The complementary masculine shirt/t-shirt/polo MUST be tucked cleanly INSIDE the waistband of the advertised shorts/pants so the full waistband, front closure/drawstring, and upper pockets remain 100% uncovered and clearly visible (NEVER hanging untucked over the waistband).'
+        : '';
       return {
         type: 'lower_only',
-        directiveTextPt: `REGRA DE PARTE DE CIMA EM COR CONTRASTANTE HARMÔNICA:\nComo o produto anunciado é uma PEÇA DA PARTE DE BAIXO (${productName}), ela deve manter 100% a cor, modelagem e bolsos da Foto 1, e a peça masculina complementar na parte de cima (camiseta, camisa ou polo combinando com o cenário) DEVE SEMPRE ser em COR CONTRASTANTE e harmônica (NUNCA da mesma cor da parte de baixo: se a calça/bermuda for escura ou preta, use camiseta/camisa clara — branca, off-white, bege ou cinza claro; se a calça/bermuda for clara ou branca, use camiseta/camisa escura — preta, azul-marinho, verde militar ou marrom).`,
-        directiveTextEn: `[MANDATORY CONTRASTING TOP GARMENT]: The advertised product is a bottom garment (${productName}) in its exact reference color. Dress the model in a complementary masculine shirt/t-shirt/polo fitting the scenario style in a CONTRASTING YET HARMONIOUS COLOR (never the same color as the bottom piece — light top if bottom is black/dark, dark top if bottom is white/light).`,
+        directiveTextPt: `REGRA DE PARTE DE CIMA EM COR CONTRASTANTE HARMÔNICA:\nComo o produto anunciado é uma PEÇA DA PARTE DE BAIXO (${productName}), ela deve manter 100% a cor, modelagem e bolsos da Foto 1, e a peça masculina complementar na parte de cima (camiseta, camisa ou polo combinando com o cenário) DEVE SEMPRE ser em COR CONTRASTANTE e harmônica (NUNCA da mesma cor da parte de baixo: se a calça/bermuda for escura ou preta, use camiseta/camisa clara — branca, off-white, bege ou cinza claro; se a calça/bermuda for clara ou branca, use camiseta/camisa escura — preta, azul-marinho, verde militar ou marrom).${tuckInPt}`,
+        directiveTextEn: `[MANDATORY CONTRASTING TOP GARMENT]: The advertised product is a bottom garment (${productName}) in its exact reference color. Dress the model in a complementary masculine shirt/t-shirt/polo fitting the scenario style in a CONTRASTING YET HARMONIOUS COLOR (never the same color as the bottom piece — light top if bottom is black/dark, dark top if bottom is white/light).${tuckInEn}`,
       };
     }
     return {
@@ -1224,6 +1243,10 @@ ${
     const isDressOrOnePiece = complementaryInfo.type === 'full_body';
     const isUpperOnly = complementaryInfo.type === 'upper_only';
     const isLowerOnly = complementaryInfo.type === 'lower_only';
+    const maleGalleryNoPocketRule =
+      isMale && !isThematicModel && shouldKeepMaleHandOutOfPocket(form.additionalInstructions)
+        ? `\n- [REGRA OBRIGATÓRIA DE POSTURA — MÃO FORA DO BOLSO]: Embora a foto base da galeria (Foto 2) tenha a mão no bolso, é TERMINANTEMENTE PROIBIDO gerar o modelo com a mão dentro do bolso! Uma mão segura normalmente o smartphone (se houver celular na pose) e a OUTRA mão fica 100% FORA de qualquer bolso, relaxada naturalmente ao lado do corpo/coxa com os dedos soltos e visíveis (NUNCA enfie nem esconda a mão no bolso da bermuda ou calça).`
+        : '';
 
     const dressDetailDirective = [imageLengthRule, imageSlitRule].filter(Boolean).join('\n');
     const thematicSceneLabel = parsedThematic
@@ -1251,18 +1274,18 @@ ${
 
     const galleryFaceFramingRule2Img = isFaceVisible
       ? isMale
-        ? '- PRESERVAÇÃO INTEGRAL DE ROSTO, BARBA, CHAPÉU, POSE E ENQUADRAMENTO DA FOTO 2 (COM ROSTO UGC): Mantenha RIGOROSAMENTE o mesmo homem, mesmo rosto, barba/cabelos, chapéu (se houver na Foto 2), postura e enquadramento da Foto 2. O rosto do modelo DEVE aparecer identicamente à Foto 2.'
+        ? `- PRESERVAÇÃO INTEGRAL DE ROSTO, BARBA, CHAPÉU, POSE E ENQUADRAMENTO DA FOTO 2 (COM ROSTO UGC): Mantenha RIGOROSAMENTE o mesmo homem, mesmo rosto, barba/cabelos, chapéu (se houver na Foto 2), postura e enquadramento da Foto 2. O rosto do modelo DEVE aparecer identicamente à Foto 2.${maleGalleryNoPocketRule}`
         : '- PRESERVAÇÃO INTEGRAL DE ROSTO, POSE E ENQUADRAMENTO DA FOTO 2 (MODO COM ROSTO UGC): Mantenha RIGOROSAMENTE o mesmo enquadramento, mesmo ângulo, mesma pose e mesmo rosto da Foto 2. O rosto da modelo DEVE APARECER IDENTICAMENTE, com a mesma face, olhos, nariz, boca, cabelo e expressão da mulher da Foto 2 (PROIBIDO cortar a cabeça ou esconder o rosto!).'
       : isMale
-      ? '- PROIBIÇÃO ABSOLUTA DE MOSTRAR ROSTO — ENQUADRAMENTO SEM ROSTO DA FOTO 2: Mantenha RIGOROSAMENTE o mesmo corte sem rosto da Foto 2 (cabeça cortada exatamente na altura do queixo/mandíbula como na Foto 2 — PROIBIDO revelar olhos, nariz ou testa, e PROIBIDO inventar celular na mão caso o modelo da Foto 2 esteja sem celular).'
+      ? `- PROIBIÇÃO ABSOLUTA DE MOSTRAR ROSTO — ENQUADRAMENTO SEM ROSTO DA FOTO 2: Mantenha RIGOROSAMENTE o mesmo corte sem rosto da Foto 2 (cabeça cortada exatamente na altura do queixo/mandíbula como na Foto 2 — PROIBIDO revelar olhos, nariz ou testa, e PROIBIDO inventar celular na mão caso o modelo da Foto 2 esteja sem celular).${maleGalleryNoPocketRule}`
       : '- PROIBIÇÃO ABSOLUTA DE MOSTRAR ROSTO — ENQUADRAMENTO SEM ROSTO DA FOTO 2 (MODO MIRROR SELFIE SEM ROSTO): Neste modo SEM ROSTO, é TERMINANTEMENTE PROIBIDO mostrar o rosto, olhos, nariz ou testa da modelo! Mantenha RIGOROSAMENTE o enquadramento sem rosto da Foto 2 (corte exato na altura da base do queixo para baixo ou rosto 100% oculto pelo celular exatamente como na Foto 2 — NUNCA desenhe ou revele cabeça ou rosto descoberto acima do queixo ou do celular!).';
 
     const galleryFaceFramingRule3Img = isFaceVisible
       ? isMale
-        ? '- PRESERVAÇÃO INTEGRAL DO MODELO COM ROSTO DA FOTO 2 (MODO COM ROSTO UGC): O homem fotografado DEVE SER RIGOROSAMENTE O MESMO MODELO DA FOTO 2 (mesmo rosto, barba, cabelo, tom de pele e porte físico).'
+        ? `- PRESERVAÇÃO INTEGRAL DO MODELO COM ROSTO DA FOTO 2 (MODO COM ROSTO UGC): O homem fotografado DEVE SER RIGOROSAMENTE O MESMO MODELO DA FOTO 2 (mesmo rosto, barba, cabelo, tom de pele e porte físico).${maleGalleryNoPocketRule}`
         : '- PRESERVAÇÃO INTEGRAL DA MODELO COM ROSTO DA FOTO 2 (MODO COM ROSTO UGC): A mulher fotografada DEVE SER RIGOROSAMENTE A MESMA MODELO DA FOTO 2, reproduzindo 100% a mesma identidade facial (mesmo rosto, olhos, nariz, boca e expressão da Foto 2), mesmos cabelos, mesmo tom de pele, mesmas curvas corporais e mesma postura de selfie da Foto 2.'
       : isMale
-      ? '- PRESERVAÇÃO INTEGRAL DO MODELO DA FOTO 2 & PROIBIÇÃO DE ROSTO: Mantenha rigorosamente o mesmo corpo, tom de pele e corte na altura do queixo sem revelar rosto/olhos.'
+      ? `- PRESERVAÇÃO INTEGRAL DO MODELO DA FOTO 2 & PROIBIÇÃO DE ROSTO: Mantenha rigorosamente o mesmo corpo, tom de pele e corte na altura do queixo sem revelar rosto/olhos.${maleGalleryNoPocketRule}`
       : '- PRESERVAÇÃO INTEGRAL DA MODELO DA FOTO 2 & PROIBIÇÃO ABSOLUTA DE ROSTO (MODO MIRROR SELFIE SEM ROSTO): A mulher fotografada DEVE SER RIGOROSAMENTE A MESMA MODELO SELECIONADA NA FOTO 2 (reproduza 100% o mesmo corpo, mesmas curvas, mesmo quadril, mesma cintura, mesmo busto, mesmas pernas, mesmo tom de pele, mesmos cabelos caindo nos ombros, mesmas mãos/acessórios e mesma postura de selfie da Foto 2). REGRA SOBERANA SEM ROSTO: É TERMINANTEMENTE PROIBIDO mostrar o rosto, olhos, nariz ou testa na imagem gerada! Mantenha o enquadramento sem rosto da Foto 2 (corte na altura da base do queixo para baixo ou rosto 100% encoberto pelo celular exatamente como na Foto 2 — NUNCA invente ou mostre rosto descoberto!).';
 
     let galleryModelPrompt = '';
@@ -1302,20 +1325,20 @@ ${form.ultraRealism ? 'Qualidade fotográfica autêntica e crua sem filtros.' : 
       galleryModelPrompt = `${resolvedPriorityBlock || priorityOverrideBlock}FOTOGRAFIA COMERCIAL REALISTA VERTICAL 9:16 (1080x1920) EM EXPOSIÇÃO ÚNICA NATIVA:
 
 1. FOTO 1 (PRODUTO — PEÇA DE ROUPA COM FIDELIDADE 100% DE CIMA A BAIXO):
-- Vestir a modelo com a roupa da Foto 1 com fidelidade absoluta 1:1 do topo até a barra inferior (mesma cor exata, mesmo padrão de estampa sem alterar os desenhos, mesma textura do tecido, mesmas linhas de costura, recortes, babados, pregas, caimento, formato da saia/barra, comprimento exato da peça, decote, alças e mangas).
+- ${isMale ? 'Vestir o modelo' : 'Vestir a modelo'} com a roupa da Foto 1 com fidelidade absoluta 1:1 do topo até a barra inferior (mesma cor exata, mesmo padrão de estampa sem alterar os desenhos, mesma textura do tecido, mesmas linhas de costura, recortes, babados, pregas, caimento, formato da saia/barra, comprimento exato da peça, decote, alças e mangas).
 - PROIBIÇÃO TOTAL DE ALTERAR COMPRIMENTO (NEM ALONGAR NEM ENCURTAR): O comprimento de qualquer roupa (inclusive vestido) é sempre 100% definido pela foto de referência. É TERMINANTEMENTE PROIBIDO encurtar ou alongar a peça, comer ou cortar a parte de baixo do vestido/saia, mudar o formato da barra, omitir costuras ou modificar a estampa/textura em qualquer parte da peça (nem na parte de cima nem na parte de baixo).
 ${garmentTypeInstruction}${productInfoSpec.hasInfo ? `\n${productInfoSpec.promptBlockPt}` : ''}
 - Calçado nos pés: ${shoeInfo.name} (${shoeInfo.description}), descartando qualquer tênis ou sapato original da Foto 2 caso os pés fiquem visíveis pelo comprimento original da peça (NUNCA encurte, suba ou alongue a barra da peça da Foto 1 para mostrar ou esconder os pés/calçado!).
 - REGRA CRÍTICA DE ISOLAMENTO TOTAL DA FOTO 1: Da Foto 1 (produto), use APENAS a peça de roupa e tecido. Ignore 100% o rosto, cabeça, corpo, tatuagens ou fundo da pessoa da Foto 1. PELE 100% LIMPA, ZERO TATUAGENS.
 ${noBagDirectivePt}${noBagDirectiveEn}
 
-2. FOTO 2 (IDENTIDADE E POSTURA DA MODELO — DESCARTE TOTAL DA LUZ E DO QUARTO ANTIGO):
+2. FOTO 2 (IDENTIDADE E POSTURA ${isMale ? 'DO MODELO' : 'DA MODELO'} — DESCARTE TOTAL DA LUZ E DO QUARTO ANTIGO):
 ${galleryFaceFramingRule3Img}
 - DESCARTE ABSOLUTO DO QUARTO, DA LUZ E DAS BORDAS DA FOTO 2: É TERMINANTEMENTE PROIBIDO trazer a iluminação frontal/estúdio, o contraste, o brilho de parede branca nos contornos do cabelo/ombros, a roupa antiga, o tênis antigo ou qualquer elemento do quarto da Foto 2.
 
 3. FOTO 3 (CENÁRIO REAL E CAMPO DE LUZ SOBERANO — INTEGRAÇÃO ÓPTICA E GEOMÉTRICA 3D):
-- Fotografe a mulher fisicamente em pé sobre o piso real dentro do cômodo exato da Foto 3 (que já está no ponto de vista do espelho olhando para dentro do quarto — NÃO adicione moldura de espelho extra).
-- Preserve 100% a arquitetura real da Foto 3: piso, paredes, rodapés, cortinas (cor e dobras exatas), portas e móveis, permitindo que a presença física da modelo interaja naturalmente com a luz do quarto (projetando sombras reais no piso e oclusão de ambiente).
+- Fotografe ${isMale ? 'o homem' : 'a mulher'} fisicamente em pé sobre o piso real dentro do cômodo exato da Foto 3 (que já está no ponto de vista do espelho olhando para dentro do quarto — NÃO adicione moldura de espelho extra).
+- Preserve 100% a arquitetura real da Foto 3: piso, paredes, rodapés, cortinas (cor e dobras exatas), portas e móveis, permitindo que a presença física ${isMale ? 'do modelo' : 'da modelo'} interaja naturalmente com a luz do quarto (projetando sombras reais no piso e oclusão de ambiente).
 ${scenarioRelightRulePt}${scenario24FlashRulePt}
 
 ${form.ultraRealism ? 'Qualidade fotográfica autêntica e crua de smartphone caseiro sem filtros, grão e nitidez óptica unificados entre modelo e cômodo. ZERO tatuagens.' : 'Qualidade fotográfica autêntica de smartphone moderno (iPhone 16 Pro) em captura única real, textura de pele humana com poros visíveis, grão e nitidez óptica unificados entre modelo e cômodo. ZERO tatuagens.'}`;

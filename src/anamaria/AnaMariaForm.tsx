@@ -451,6 +451,34 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
   const activeMode: AnaMariaPresentationMode = form.presentationMode || 'mirror_selfie';
   const activeMaster = getMasterPromptById(form.selectedMasterId);
 
+  const ensureDefaultMaleModel = (state: AnaMariaFormState): AnaMariaFormState => {
+    const mode: AnaMariaPresentationMode = state.presentationMode || 'mirror_selfie';
+    if (
+      state.influencer !== 'Homem' ||
+      mode === 'pov' ||
+      state.useThematicGallery ||
+      state.generateModelViaPrompt
+    ) {
+      return state;
+    }
+    const maleGallery = getModelGalleryForMode(mode, 'Homem');
+    if (maleGallery.length === 0) return state;
+    const isAlreadyValidMale =
+      Boolean(state.selectedModelGalleryId) &&
+      !state.selectedModelGalleryId!.startsWith('thematic_') &&
+      maleGallery.some((m) => m.id === state.selectedModelGalleryId);
+    if (isAlreadyValidMale) return state;
+    const firstMale = maleGallery[0];
+    return {
+      ...state,
+      selectedModelGalleryId: firstMale.id,
+      selectedModelGalleryNumber: firstMale.number,
+      selectedModelGalleryUrl: firstMale.fullUrl,
+      selectedModelGalleryBase64: undefined,
+      modelScenarioSource: state.modelScenarioSource || 'model',
+    };
+  };
+
   const syncMaleThematicState = (
     prev: AnaMariaFormState,
     options?: {
@@ -487,12 +515,13 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
       ? false
       : Boolean(prev.isThematicCategoryApproved);
 
-    const isUseThematic = prev.useThematicGallery !== false;
+    const isUseThematic = Boolean(prev.useThematicGallery);
     if (mode === 'pov' || !isUseThematic) {
-      return {
+      const cleanedState: AnaMariaFormState = {
         ...prev,
         thematicCategory: nextCategory,
         isThematicCategoryApproved,
+        useThematicGallery: false,
         ...(prev.selectedModelGalleryId && prev.selectedModelGalleryId.startsWith('thematic_')
           ? {
               selectedModelGalleryId: undefined,
@@ -502,6 +531,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
             }
           : {}),
       };
+      return ensureDefaultMaleModel(cleanedState);
     }
 
     const { items } = getThematicGalleryItems(nextCategory, mode);
@@ -599,15 +629,6 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
     );
   };
 
-  const handleApproveThematicCategory = () => {
-    onChange((prev) =>
-      syncMaleThematicState({
-        ...prev,
-        isThematicCategoryApproved: true,
-      })
-    );
-  };
-
   const handleToggleThematicModel = (item: AnaMariaThematicModelItem) => {
     onChange((prev) => {
       const currentIds = prev.selectedThematicModelIds || [];
@@ -688,11 +709,14 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
   };
 
   const handleToggleUseThematicGallery = (enabled: boolean) => {
+    if (enabled) {
+      setIsThematicGalleryExpanded(true);
+    }
     onChange((prev) =>
       syncMaleThematicState({
         ...prev,
         useThematicGallery: enabled,
-        ...(enabled ? {} : { isThematicCategoryApproved: true }),
+        isThematicCategoryApproved: enabled,
       })
     );
   };
@@ -1268,7 +1292,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
     setApprovalWarning('');
     onChange((prev) => {
       const modeNow = prev.presentationMode || 'mirror_selfie';
-      return {
+      const clearedState: AnaMariaFormState = {
         ...prev,
         referencePhotos: [],
         extraColorPhotos: [],
@@ -1291,6 +1315,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         thematicCategory: undefined,
         isThematicCategoryApproved: false,
         selectedThematicModelIds: undefined,
+        useThematicGallery: false,
         ...(prev.selectedModelGalleryId && prev.selectedModelGalleryId.startsWith('thematic_')
           ? {
               selectedModelGalleryId: undefined,
@@ -1304,6 +1329,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
             ? resolveMasterPromptByProductName('')
             : prev.selectedMasterId,
       };
+      return ensureDefaultMaleModel(clearedState);
     });
   };
 
@@ -1402,6 +1428,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         selectedMasterId: nextMaster.id,
         isManualMasterSelection: nextIsManual,
         selectedScenarioId: shouldResetScenario ? undefined : prev.selectedScenarioId,
+        selectedScenarioIds: shouldResetScenario ? [] : prev.selectedScenarioIds,
         selectedScenarioNumber: shouldResetScenario ? undefined : prev.selectedScenarioNumber,
         selectedScenarioUrl: shouldResetScenario ? undefined : prev.selectedScenarioUrl,
         selectedScenarioBase64: shouldResetScenario ? undefined : prev.selectedScenarioBase64,
@@ -1419,9 +1446,21 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
   const handleToggleScenario = (item: AnaMariaScenarioItem) => {
     preloadScenarioUrl(item.fullUrl);
     onChange((prev) => {
-      if (prev.selectedScenarioId === item.id) {
+      const currentIds =
+        prev.selectedScenarioIds && prev.selectedScenarioIds.length > 0
+          ? prev.selectedScenarioIds
+          : prev.selectedScenarioId
+          ? [prev.selectedScenarioId]
+          : [];
+      const exists = currentIds.includes(item.id);
+      const nextIds = exists
+        ? currentIds.filter((id) => id !== item.id)
+        : [...currentIds, item.id];
+
+      if (nextIds.length === 0) {
         return {
           ...prev,
+          selectedScenarioIds: [],
           selectedScenarioId: undefined,
           selectedScenarioNumber: undefined,
           selectedScenarioUrl: undefined,
@@ -1432,21 +1471,30 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               : prev.modelScenarioSource,
         };
       }
+
+      const pool =
+        (prev.presentationMode || 'mirror_selfie') === 'pov'
+          ? POV_SCENARIO_GALLERY_ITEMS
+          : SCENARIO_GALLERY_ITEMS;
+      const firstSelected = pool.find((s) => s.id === nextIds[0]) || item;
+
       return {
         ...prev,
-        selectedScenarioId: item.id,
-        selectedScenarioNumber: item.number,
-        selectedScenarioUrl: item.fullUrl,
+        selectedScenarioIds: nextIds,
+        selectedScenarioId: firstSelected.id,
+        selectedScenarioNumber: firstSelected.number,
+        selectedScenarioUrl: firstSelected.fullUrl,
         selectedScenarioBase64: undefined,
-        modelScenarioSource: 'gallery', // Ao selecionar um cenário no Item 8, a chave do Item 10 vai para 'gallery'
+        modelScenarioSource: 'gallery', // Ao selecionar 1+ cenários no Item 8, a chave do Item 10 vai para 'gallery'
       };
     });
   };
 
-  const handleClearScenario = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleClearScenario = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     onChange((prev) => ({
       ...prev,
+      selectedScenarioIds: [],
       selectedScenarioId: undefined,
       selectedScenarioNumber: undefined,
       selectedScenarioUrl: undefined,
@@ -1480,6 +1528,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         selectedMasterId: item.id,
         isManualMasterSelection: true,
         selectedScenarioId: shouldResetScenario ? undefined : prev.selectedScenarioId,
+        selectedScenarioIds: shouldResetScenario ? [] : prev.selectedScenarioIds,
         selectedScenarioNumber: shouldResetScenario ? undefined : prev.selectedScenarioNumber,
         selectedScenarioUrl: shouldResetScenario ? undefined : prev.selectedScenarioUrl,
         selectedScenarioBase64: shouldResetScenario ? undefined : prev.selectedScenarioBase64,
@@ -1531,12 +1580,14 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
   );
   const isInfluencerReady = !form.isInfluencerPending;
   const isThematicActive =
-    form.influencer === 'Homem' && activeMode !== 'pov' && form.useThematicGallery !== false;
-  const isThematicReady =
-    !isThematicActive ||
-    (Boolean(form.thematicCategory) &&
-      Boolean(form.isThematicCategoryApproved) &&
-      Boolean(form.selectedThematicModelIds && form.selectedThematicModelIds.length > 0));
+    form.influencer === 'Homem' && activeMode !== 'pov' && Boolean(form.useThematicGallery);
+  const isThematicReady = true;
+  const selectedScenarioIdsList =
+    form.selectedScenarioIds && form.selectedScenarioIds.length > 0
+      ? form.selectedScenarioIds.filter((id) => activeScenarioList.some((s) => s.id === id))
+      : form.selectedScenarioId && activeScenarioList.some((s) => s.id === form.selectedScenarioId)
+      ? [form.selectedScenarioId]
+      : [];
 
   const activeThematicCategory: AnaMariaThematicCategory =
     form.thematicCategory || detectMaleThematicCategory(form.productName, form.productInfo);
@@ -4185,18 +4236,14 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
         </div>
       </div>
 
-      {/* ─── CENÁRIO TEMÁTICO MASCULINO (MODELO + AMBIENTE — HOMEM & NÃO-POV) ─── */}
+      {/* ─── CENÁRIO TEMÁTICO MASCULINO (OPCIONAL — ATIVÁVEL PELO USUÁRIO) ─── */}
       {form.influencer === 'Homem' && !isPovMode && (
         <div
           ref={thematicSectionRef}
-          className={`rounded-2xl transition-all duration-300 overflow-hidden shadow-2xl ${
-            form.useThematicGallery === false
-              ? 'border border-zinc-800 bg-zinc-950/70'
-              : !form.isThematicCategoryApproved
-              ? 'border-2 border-amber-400/95 bg-amber-950/35 shadow-[0_0_28px_rgba(251,191,36,0.28)]'
-              : 'border-2 border-emerald-400/80 bg-[#071f17]/95 shadow-[0_0_26px_rgba(16,185,129,0.22)]'
-          } ${
-            scrollFocusField === 'thematic' ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-zinc-950' : ''
+          className={`rounded-2xl transition-all duration-300 overflow-hidden shadow-xl ${
+            isThematicActive
+              ? 'border-2 border-emerald-400/80 bg-[#071f17]/95 shadow-[0_0_26px_rgba(16,185,129,0.22)]'
+              : 'border border-emerald-500/30 bg-[#08130f]/85 hover:border-emerald-400/50'
           }`}
         >
           <div className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
@@ -4207,11 +4254,9 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
             >
               <div
                 className={`w-11 h-11 rounded-xl flex items-center justify-center font-black shadow-lg shrink-0 group-hover:scale-105 transition-transform ${
-                  form.useThematicGallery === false
-                    ? 'bg-zinc-800 text-zinc-300'
-                    : !form.isThematicCategoryApproved
-                    ? 'bg-amber-400 text-zinc-950'
-                    : 'bg-emerald-400 text-zinc-950'
+                  isThematicActive
+                    ? 'bg-emerald-400 text-zinc-950'
+                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                 }`}
               >
                 <Layers className="w-5 h-5 stroke-[2.5]" />
@@ -4219,12 +4264,12 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm sm:text-base font-black uppercase tracking-wide text-white">
-                    CENÁRIO TEMÁTICO MASCULINO (MODELO + AMBIENTE)
+                    CENÁRIO TEMÁTICO MASCULINO (OPCIONAL)
                   </h3>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-zinc-900/90 text-emerald-200 border border-emerald-400/40">
                     {getThematicCategoryLabel(activeThematicCategory)}
                   </span>
-                  {form.useThematicGallery !== false && (
+                  {isThematicActive && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">
                       {effectiveSelectedThematicIds.length === 1
                         ? `Modelo ${
@@ -4235,36 +4280,43 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                   )}
                 </div>
                 <p className="text-[11px] text-zinc-300 mt-0.5">
-                  {form.useThematicGallery === false
-                    ? 'Desativado — usando Cenário + Modelo padrão abaixo. Clique para reativar os modelos temáticos.'
-                    : `Categoria detectada automaticamente pela peça (${getThematicCategoryLabel(
+                  {!isThematicActive
+                    ? `Sugestão para a peça: ${getThematicCategoryLabel(
                         activeThematicCategory
-                      )}). Toque para abrir a galeria e selecionar 1 ou vários modelos.`}
+                      )}. Desativado por padrão (usando Cenários + Modelo Masculino 01 abaixo). Clique em Ativar se desejar usar.`
+                    : `Ativo na categoria ${getThematicCategoryLabel(
+                        activeThematicCategory
+                      )}. Toque para abrir e escolher 1 ou vários modelos temáticos.`}
                 </p>
               </div>
             </button>
 
             <div className="flex flex-wrap items-center gap-2">
-              {form.useThematicGallery !== false &&
-                (!form.isThematicCategoryApproved ? (
-                  <button
-                    ref={thematicApproveBtnRef}
-                    type="button"
-                    onClick={() => {
-                      prepareGuidedAdvanceOnApprove();
-                      handleApproveThematicCategory();
-                    }}
-                    className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs uppercase tracking-wider shadow-lg shadow-amber-950/40 transition-all cursor-pointer flex items-center gap-1.5 animate-pulse"
-                  >
-                    <Check className="w-4 h-4 stroke-[3]" />
-                    <span>APROVAR</span>
-                  </button>
-                ) : (
+              {!isThematicActive ? (
+                <button
+                  ref={thematicApproveBtnRef}
+                  type="button"
+                  onClick={() => handleToggleUseThematicGallery(true)}
+                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-black text-xs uppercase tracking-wider shadow-md shadow-emerald-950/40 transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4 stroke-[3]" />
+                  <span>ATIVAR</span>
+                </button>
+              ) : (
+                <>
                   <span className="px-3 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-300/60 text-emerald-200 font-black text-xs uppercase tracking-wider flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
-                    <span>APROVADO ✓</span>
+                    <span>ATIVADO ✓</span>
                   </span>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => handleToggleUseThematicGallery(false)}
+                    className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-300 font-bold text-xs transition-all cursor-pointer"
+                  >
+                    Desativar
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
@@ -4286,7 +4338,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               {/* Abas das 4 categorias temáticas */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {THEMATIC_CATEGORY_OPTIONS.map((cat) => {
-                  const isActiveCat = activeThematicCategory === cat.id && form.useThematicGallery !== false;
+                  const isActiveCat = activeThematicCategory === cat.id && isThematicActive;
                   return (
                     <button
                       key={cat.id}
@@ -4344,11 +4396,11 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                 <label className="flex items-center gap-2 text-xs font-semibold text-zinc-300 cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    checked={form.useThematicGallery !== false}
+                    checked={Boolean(form.useThematicGallery)}
                     onChange={(e) => handleToggleUseThematicGallery(e.target.checked)}
                     className="w-4 h-4 rounded accent-emerald-400 cursor-pointer"
                   />
-                  <span>Usar Cenário Temático (Desmarque para usar Itens 8 e 10 manuais)</span>
+                  <span>Ativar Cenário Temático (Desmarque para usar Itens 8 e 10)</span>
                 </label>
               </div>
 
@@ -4459,10 +4511,10 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
       <div
         className={`rounded-2xl transition-all duration-300 overflow-hidden shadow-2xl ${
           isAmetista
-            ? form.selectedScenarioNumber
+            ? selectedScenarioIdsList.length > 0
               ? 'border-2 border-[#d4ff59] bg-gradient-to-br from-[#130b20] via-[#251238] to-[#1a2212] shadow-purple-950/60 ring-2 ring-[#d4ff59]/30'
               : 'border-2 border-purple-400/75 bg-gradient-to-br from-[#130b20] via-[#261139] to-[#120a1e] shadow-purple-950/60 ring-2 ring-purple-500/30'
-            : form.selectedScenarioNumber
+            : selectedScenarioIdsList.length > 0
             ? 'border-2 border-amber-400 bg-gradient-to-br from-zinc-950 via-zinc-900 to-amber-950/40 shadow-amber-950/60 ring-2 ring-amber-400/30'
             : 'border-2 border-orange-500 bg-gradient-to-br from-zinc-950 via-orange-950/30 to-zinc-950 shadow-orange-950/50 ring-2 ring-orange-500/30'
         }`}
@@ -4519,14 +4571,14 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               </div>
               <p className="text-[11px] sm:text-xs text-zinc-300 mt-1">
                 {isPovMode
-                  ? 'Opcional: escolha entre o Cenário POV 1 (colcha branca e manta rosé) ou Cenário POV 2 (lençol rosa). Se não escolher, o app sorteará automaticamente!'
-                  : 'Opcional: escolha qualquer um dos 25 cenários. Se não escolher, o app sorteará automaticamente!'}
+                  ? 'Opcional: escolha 1 ou mais cenários POV na cama. Se não escolher, o app sorteará automaticamente!'
+                  : 'Opcional: escolha 1 ou vários dos 25 cenários para gerar todos de uma vez com o modelo selecionado!'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            {form.selectedScenarioNumber ? (
+            {selectedScenarioIdsList.length > 0 ? (
               <div
                 className={`flex items-center gap-1.5 text-zinc-950 font-black px-3 py-1.5 rounded-xl border shadow-md ${
                   isAmetista
@@ -4535,7 +4587,9 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                 }`}
               >
                 <span className="text-xs">
-                  {isPovMode
+                  {selectedScenarioIdsList.length > 1
+                    ? `${selectedScenarioIdsList.length} Cenários Selecionados ✓`
+                    : isPovMode
                     ? `Cenário POV ${form.selectedScenarioNumber} ✓`
                     : `Cenário ${form.selectedScenarioNumber} Selecionado ✓`}
                 </span>
@@ -4543,7 +4597,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
                   type="button"
                   onClick={handleClearScenario}
                   className="p-1 hover:bg-black/20 rounded-lg text-zinc-950 transition-colors ml-1 cursor-pointer"
-                  title="Desmarcar cenário (sortear de forma randômica)"
+                  title="Desselecionar todos os cenários"
                 >
                   <X className="w-3.5 h-3.5 stroke-[3]" />
                 </button>
@@ -4586,18 +4640,21 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pt-4">
               <p className={`text-xs font-medium ${isAmetista ? 'text-purple-200' : 'text-amber-200/90'}`}>
                 {isPovMode
-                  ? 'Toque em um dos cenários POV abaixo para definir a cama onde os 2 produtos e as mãos serão gerados:'
-                  : 'Toque em qualquer miniatura para escolher o cenário independente. Se não escolher, um cenário será sorteado automaticamente:'}
+                  ? 'Toque em um ou mais cenários POV abaixo (clique novamente no mesmo para desmarcar):'
+                  : 'Toque em um ou quantos cenários quiser abaixo para gerar vários cenários de uma vez com o seu modelo (clique novamente para desmarcar):'}
               </p>
-              {form.selectedScenarioNumber && (
+              {selectedScenarioIdsList.length > 0 && (
                 <button
                   type="button"
                   onClick={handleClearScenario}
-                  className={`text-xs font-black underline cursor-pointer ${
-                    isAmetista ? 'text-[#d4ff59] hover:text-lime-200' : 'text-amber-300 hover:text-amber-200'
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black border cursor-pointer transition-colors flex items-center gap-1.5 ${
+                    isAmetista
+                      ? 'bg-[#24153d] border-[#d4ff59]/60 text-[#d4ff59] hover:bg-[#311c52]'
+                      : 'bg-zinc-900 border-amber-400/60 text-amber-300 hover:bg-zinc-800'
                   }`}
                 >
-                  Remover seleção (voltar ao sorteio randômico)
+                  <X className="w-3.5 h-3.5 stroke-[3]" />
+                  <span>Desselecionar Todos ({selectedScenarioIdsList.length})</span>
                 </button>
               )}
             </div>
@@ -4610,7 +4667,7 @@ export const AnaMariaForm: React.FC<AnaMariaFormProps> = ({
               }
             >
               {activeScenarioList.map((item) => {
-                const isSelected = form.selectedScenarioId === item.id;
+                const isSelected = selectedScenarioIdsList.includes(item.id);
                 return (
                   <button
                     key={item.id}

@@ -675,7 +675,7 @@ export function ensureAnaMariaModelAndScenario(rawForm: AnaMariaFormState): AnaM
 
   // 2. Modelo:
   const isMaleThematicActive =
-    form.influencer === 'Homem' && activeMode !== 'pov' && form.useThematicGallery !== false;
+    form.influencer === 'Homem' && activeMode !== 'pov' && Boolean(form.useThematicGallery);
 
   if (isMaleThematicActive) {
     const category =
@@ -735,18 +735,26 @@ export function ensureAnaMariaModelAndScenario(rawForm: AnaMariaFormState): AnaM
     }
 
     if (!form.selectedModelGalleryId && !form.selectedModelGalleryNumber && targetModelGallery.length > 0) {
-      const hasMultiple = Boolean(form.extraColorPhotos && form.extraColorPhotos.length > 0);
-      const isEclectic = hasMultiple && form.eclecticMode !== false;
-      const prioritySet = new Set([13, 1, 27, 25, 22, 18, 10, 15, 14, 12]);
-      const priorityCandidates = isEclectic
-        ? targetModelGallery.filter((m) => prioritySet.has(Number(m.number)))
-        : [];
-      const activePool = priorityCandidates.length > 0 ? priorityCandidates : targetModelGallery;
-      const chosenModel = activePool[Math.floor(Math.random() * activePool.length)];
-      form.selectedModelGalleryId = chosenModel.id;
-      form.selectedModelGalleryNumber = chosenModel.number;
-      form.selectedModelGalleryUrl = chosenModel.fullUrl;
-      form.selectedModelGalleryBase64 = undefined;
+      if (form.influencer === 'Homem') {
+        const chosenModel = targetModelGallery[0];
+        form.selectedModelGalleryId = chosenModel.id;
+        form.selectedModelGalleryNumber = chosenModel.number;
+        form.selectedModelGalleryUrl = chosenModel.fullUrl;
+        form.selectedModelGalleryBase64 = undefined;
+      } else {
+        const hasMultiple = Boolean(form.extraColorPhotos && form.extraColorPhotos.length > 0);
+        const isEclectic = hasMultiple && form.eclecticMode !== false;
+        const prioritySet = new Set([13, 1, 27, 25, 22, 18, 10, 15, 14, 12]);
+        const priorityCandidates = isEclectic
+          ? targetModelGallery.filter((m) => prioritySet.has(Number(m.number)))
+          : [];
+        const activePool = priorityCandidates.length > 0 ? priorityCandidates : targetModelGallery;
+        const chosenModel = activePool[Math.floor(Math.random() * activePool.length)];
+        form.selectedModelGalleryId = chosenModel.id;
+        form.selectedModelGalleryNumber = chosenModel.number;
+        form.selectedModelGalleryUrl = chosenModel.fullUrl;
+        form.selectedModelGalleryBase64 = undefined;
+      }
     }
   }
 
@@ -1310,7 +1318,18 @@ export async function runAnaMariaPipeline(
   const master = getMasterPromptById(form0.selectedMasterId);
   const activeMode = form0.presentationMode || (master.isPov ? 'pov' : 'mirror_selfie');
   const isMaleThematicActive =
-    form0.influencer === 'Homem' && activeMode !== 'pov' && form0.useThematicGallery !== false;
+    form0.influencer === 'Homem' && activeMode !== 'pov' && Boolean(form0.useThematicGallery);
+
+  const scenarioPool = activeMode === 'pov' ? POV_SCENARIO_GALLERY_ITEMS : SCENARIO_GALLERY_ITEMS;
+  const requestedScenarioIds =
+    rawForm.selectedScenarioIds && rawForm.selectedScenarioIds.length > 0
+      ? rawForm.selectedScenarioIds
+      : rawForm.selectedScenarioId
+      ? [rawForm.selectedScenarioId]
+      : [];
+  const selectedScenarios = requestedScenarioIds
+    .map((id) => scenarioPool.find((s) => s.id === id))
+    .filter((s, idx, arr): s is NonNullable<typeof s> => Boolean(s) && arr.indexOf(s) === idx);
 
   // Se todas as cores compartilham o mesmo cenário mas modelos diferentes, a Cor 1 também precisa usar o cenário da galeria
   if (
@@ -1482,6 +1501,109 @@ export async function runAnaMariaPipeline(
               onProgress('image_generation', pct);
               onStatusMessage(
                 `Gerando modelos temáticos (${completed}/${thematicTasks.length} concluídas — ${task.modelTitle})...`
+              );
+            })
+          );
+        }
+
+        for (const item of resultsByIdx) {
+          if (item) generatedImages.push(item);
+        }
+      }
+    }
+  }
+
+  if (!isMaleThematicActive && selectedScenarios.length > 1) {
+    const targetColorGroups = shouldGenerateAllColorsAtOnce
+      ? colorGroups.map((group, colorIdx) => ({ group, colorIdx }))
+      : [{ group: firstColorGroup, colorIdx: 0 }];
+
+    const scenarioTasks = targetColorGroups.flatMap(({ group, colorIdx }) => {
+      const colorPhotos = getActiveColorGroupPhotos(allPhotos, colorGroups, colorIdx);
+      return selectedScenarios.map((sItem) => {
+        const taskLabel =
+          targetColorGroups.length > 1
+            ? `${group.colorName} • Cenário ${sItem.number}`
+            : `Cenário ${sItem.number}`;
+
+        const taskForm: AnaMariaFormState = {
+          ...form0,
+          referencePhotos: colorPhotos,
+          selectedScenarioId: sItem.id,
+          selectedScenarioIds: [sItem.id],
+          selectedScenarioNumber: sItem.number,
+          selectedScenarioUrl: sItem.fullUrl,
+          selectedScenarioBase64: undefined,
+          modelScenarioSource: 'gallery',
+        };
+
+        return {
+          colorIdx,
+          colorPhotos,
+          taskLabel,
+          scenarioItem: sItem,
+          taskForm,
+          prevColorName: colorIdx > 0 ? colorGroups[colorIdx - 1]?.colorName : undefined,
+        };
+      });
+    });
+
+    if (scenarioTasks.length > 0) {
+      const firstTask = scenarioTasks[0];
+      onStatusMessage(
+        `Gerando cenário 1 de ${scenarioTasks.length} (Cenário ${firstTask.scenarioItem.number})...`
+      );
+
+      firstGen = await executeColorImageGeneration({
+        itemForm: firstTask.taskForm,
+        colorPhotos: firstTask.colorPhotos,
+        colorGroupIndex: firstTask.colorIdx,
+        colorName: firstTask.taskLabel,
+        totalColors: colorGroups.length,
+        prevColorName: firstTask.prevColorName,
+        dressInspection,
+        aiProfile,
+        displayScenarioId: firstTask.scenarioItem.id,
+        displayScenarioNumber: firstTask.scenarioItem.number,
+        displayModelScenarioSource: 'gallery',
+        onFallback: () =>
+          onStatusMessage(
+            'OpenAI retornou erro — mudando automaticamente para SeaDream 5.0 Pro e gerando novamente...'
+          ),
+        onRetryStatus: (msg) => onStatusMessage(msg),
+      });
+      generatedImages.push(firstGen.item);
+
+      const remainingScenarioTasks = scenarioTasks.slice(1);
+      if (remainingScenarioTasks.length > 0) {
+        const resultsByIdx = new Array<AnaMariaGeneratedImageItem>(remainingScenarioTasks.length);
+        let completed = 1;
+        const concurrency = 2;
+
+        for (let i = 0; i < remainingScenarioTasks.length; i += concurrency) {
+          const chunk = remainingScenarioTasks.slice(i, i + concurrency);
+          await Promise.all(
+            chunk.map(async (task, cIdx) => {
+              const gen = await executeColorImageGeneration({
+                itemForm: task.taskForm,
+                colorPhotos: task.colorPhotos,
+                colorGroupIndex: task.colorIdx,
+                colorName: task.taskLabel,
+                totalColors: colorGroups.length,
+                prevColorName: task.prevColorName,
+                dressInspection,
+                aiProfile,
+                displayScenarioId: task.scenarioItem.id,
+                displayScenarioNumber: task.scenarioItem.number,
+                displayModelScenarioSource: 'gallery',
+                onRetryStatus: (msg) => onStatusMessage(msg),
+              });
+              resultsByIdx[i + cIdx] = gen.item;
+              completed++;
+              const pct = Math.min(96, 35 + Math.round((completed / scenarioTasks.length) * 60));
+              onProgress('image_generation', pct);
+              onStatusMessage(
+                `Gerando cenários selecionados (${completed}/${scenarioTasks.length} concluídos — Cenário ${task.scenarioItem.number})...`
               );
             })
           );
@@ -1741,6 +1863,11 @@ export async function runAnaMariaPipeline(
     presentationMode: activeMode,
     selectedMasterId: form0.selectedMasterId || 'mestra_ana_maria',
     selectedScenarioId: firstGen.item.selectedScenarioId,
+    selectedScenarioIds: isMaleThematicActive
+      ? undefined
+      : selectedScenarios.length > 0
+      ? selectedScenarios.map((s) => s.id)
+      : undefined,
     selectedScenarioNumber: firstGen.item.selectedScenarioNumber,
     selectedModelGalleryId: firstGen.item.selectedModelGalleryId,
     selectedModelGalleryNumber: firstGen.item.selectedModelGalleryNumber,
@@ -1973,7 +2100,7 @@ async function generateAnaMariaColorVariation(params: {
   const isThematicVariation =
     result.influencer === 'Homem' &&
     activeMode !== 'pov' &&
-    result.useThematicGallery !== false;
+    Boolean(result.useThematicGallery);
 
   const scenarioPool = activeMode === 'pov' ? POV_SCENARIO_GALLERY_ITEMS : SCENARIO_GALLERY_ITEMS;
   let nextScenarioId = isThematicVariation ? undefined : refScenarioId;

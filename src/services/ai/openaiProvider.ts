@@ -806,17 +806,65 @@ Retorne estritamente um JSON estruturado:
         const scenario24FlashOpenAI = isScenario24OpenAI
           ? `\n[MANDATORY SCENARIO 24 RULE — SMARTPHONE CAMERA FLASH ALWAYS ON]:\n- In Scenario 24, the rear LED camera flash on the model's smartphone MUST be actively TURNED ON and shining with a bright white glowing starburst flare in the mirror reflection, casting warm direct front-flash illumination onto the model and garment against the darker warm ambient room of Scenario 24, REGARDLESS of which model was selected!`
           : '';
+        const userAskedHandInPocketOpenAI =
+          /m[aã]os?\s+n[oa]s?\s+bolsos?|hands?\s+in\s+pockets?/i.test(additionalInstructions || '');
+        const userAskedUntuckedOpenAI =
+          /\b(por\s+fora|solta\s+por\s+fora|camisa\s+solta|camiseta\s+solta|untucked)\b/i.test(
+            additionalInstructions || ''
+          );
+        const isConjunto3ImgOpenAI =
+          /\b(conjunto|conjuntinho)\b|REGRA DE CONJUNTO COMPLETO|FULL MATCHING SET/i.test(
+            `${prompt || ''} ${additionalInstructions || ''}`
+          );
+        const isExplicitBottom3Img =
+          !isConjunto3ImgOpenAI &&
+          /PEÇA DA PARTE DE BAIXO|bottom garment/i.test(cleanPrompt);
+        const isExplicitTop3Img =
+          !isConjunto3ImgOpenAI &&
+          !isExplicitBottom3Img &&
+          /PEÇA DA PARTE DE CIMA|upper-body piece|upper garment/i.test(cleanPrompt);
+        const maleNoPocket3ImgRule =
+          isMaleOpenAI && !userAskedHandInPocketOpenAI
+            ? `\n- [MANDATORY POSE RULE — NO HAND IN POCKET]: Even if Reference Image ${modelIdx} shows one hand inside a pocket, STRICTLY DO NOT put any hand inside a pocket! Keep one hand holding the smartphone naturally for the mirror selfie and let his OTHER hand hang naturally OUTSIDE all pockets beside his hip/thigh with relaxed, clearly visible fingers (NEVER tucked or hidden inside any pocket).`
+            : '';
+        const maleComplement3ImgRule = isMaleOpenAI
+          ? isConjunto3ImgOpenAI
+            ? ` Reproduce BOTH top and bottom pieces of the matching set 1:1 from Reference Image ${productRangeLabel}.`
+            : isExplicitBottom3Img
+            ? ` Pair with a harmonious contrasting-color masculine shirt/t-shirt/polo (NEVER same color as bottoms!)${
+                !userAskedUntuckedOpenAI
+                  ? ' cleanly TUCKED INSIDE the waistband of the pants/shorts so the entire waistband, closure, and pockets remain 100% visible (NEVER untucked over the waistband!).'
+                  : '.'
+              }`
+            : isExplicitTop3Img
+            ? ' Pair with harmonious contrasting-color masculine pants/shorts (NEVER same color as top!).'
+            : ' Pair any complementary piece in a strictly contrasting harmonious masculine color (NEVER same color top and bottom).'
+          : !isConjunto3ImgOpenAI && /REGRA OBRIGATÓRIA DE|COR CONTRASTANTE/i.test(cleanPrompt)
+          ? ' Ensure any complementary top/bottom created to complete the outfit is ALWAYS in a clearly contrasting harmonious color (NEVER same color as the advertised garment).'
+          : '';
 
         const framingSection = allowsFace
-          ? `[FRAMING & FACE PRESERVATION — GALLERY MODEL UGC (REFERENCE IMAGE ${modelIdx})]:
+          ? isMaleOpenAI
+            ? `[FRAMING & FACE PRESERVATION — MALE GALLERY MODEL UGC (REFERENCE IMAGE ${modelIdx})]:
+- Preserve 100% the exact same Brazilian man, face, eyes, beard/hair, skin tone, expression, and build shown in Reference Image ${modelIdx}.
+- Modern smartphone held naturally in one hand at chest/face level in a vertical mirror selfie pose. Zero tattoos anywhere on the skin.${maleNoPocket3ImgRule}`
+            : `[FRAMING & FACE PRESERVATION — GALLERY MODEL UGC (REFERENCE IMAGE ${modelIdx})]:
 - Preserve 100% the exact same woman, face, eyes, nose, lips, hair, skin tone, expression, and body curves shown in Reference Image ${modelIdx} (the gallery model).
 - Modern smartphone held naturally in her hand at chest/face level in a vertical mirror selfie pose. Zero tattoos anywhere on the skin.`
+          : isMaleOpenAI
+          ? `[STRICT NO-FACE / FACELESS MIRROR SELFIE LOCK — MALE GALLERY MODEL (REFERENCE IMAGE ${modelIdx})]:
+- Preserve 100% the exact same Brazilian man from Reference Image ${modelIdx}: exact same body silhouette, build, skin tone, beard/hairline below chin, watch, and mirror-selfie posture.
+- STRICTLY NO VISIBLE FACE: Keep the exact faceless framing of Reference Image ${modelIdx} (cropped strictly from chin-down, ZERO eyes/nose/forehead!). Zero tattoos anywhere on the skin.${maleNoPocket3ImgRule}`
           : `[STRICT NO-FACE / FACELESS MIRROR SELFIE LOCK — GALLERY MODEL (REFERENCE IMAGE ${modelIdx})]:
 - Preserve 100% the exact same woman from Reference Image ${modelIdx}: exact same body silhouette, bust, waist, hips, thighs, legs, skin tone, hair color/length/texture falling on shoulders, hands/jewelry, and mirror-selfie posture.
 - STRICTLY NO VISIBLE FACE: It is strictly FORBIDDEN to show or invent eyes, nose, forehead, or an uncovered face! Keep the exact faceless framing of Reference Image ${modelIdx} (cropped strictly at the base of the chin from chin-down to the floor, or face 100% covered behind the smartphone exactly as in Reference Image ${modelIdx}). Zero tattoos anywhere on the skin.`;
 
         const modelIdentitySection = allowsFace
-          ? `- Photograph the exact same woman from Reference Image ${modelIdx} (same face, eyes, nose, lips, hair, skin tone, body curves, and smartphone mirror-selfie posture) physically standing centered on the floor inside Reference Image ${scenarioIdx}, aligned to Reference Image ${scenarioIdx}'s 3D perspective, horizon line, and room scale.`
+          ? isMaleOpenAI
+            ? `- Photograph the exact same Brazilian man from Reference Image ${modelIdx} (same face, eyes, beard, hair, skin tone, build, and smartphone mirror-selfie posture${maleNoPocket3ImgRule ? ' — WITH FREE HAND OUTSIDE POCKET' : ''}) physically standing centered on the floor inside Reference Image ${scenarioIdx}, aligned to Reference Image ${scenarioIdx}'s 3D perspective, horizon line, and room scale.`
+            : `- Photograph the exact same woman from Reference Image ${modelIdx} (same face, eyes, nose, lips, hair, skin tone, body curves, and smartphone mirror-selfie posture) physically standing centered on the floor inside Reference Image ${scenarioIdx}, aligned to Reference Image ${scenarioIdx}'s 3D perspective, horizon line, and room scale.`
+          : isMaleOpenAI
+          ? `- Photograph the exact same faceless Brazilian man from Reference Image ${modelIdx} (100% identical build, shoulders, torso, legs, skin tone, chin-down faceless framing — NEVER reveal face/eyes!${maleNoPocket3ImgRule ? ' — WITH FREE HAND OUTSIDE POCKET' : ''}) physically standing centered on the floor inside Reference Image ${scenarioIdx}, aligned to Reference Image ${scenarioIdx}'s 3D perspective, horizon line, and room scale.`
           : `- Photograph the exact same faceless woman from Reference Image ${modelIdx} (100% identical body curves, waist, hips, bust, legs, skin tone, hair strands on shoulders, hands, and chin-down/phone-covered faceless framing — NEVER reveal or invent a face!) physically standing centered on the floor inside Reference Image ${scenarioIdx}, aligned to Reference Image ${scenarioIdx}'s 3D perspective, horizon line, and room scale.`;
 
         // Extrai apenas diretivas críticas de peça, comprimento, fenda, cor exclusiva, bolsas e instruções do usuário,
@@ -829,7 +877,7 @@ Retorne estritamente um JSON estruturado:
           ...(prompt
             .split('\n')
             .filter((line) =>
-              /(\[COMPRIMENTO REAL DETECTADO|PRESERVAÇÃO 1:1 INTEGRAL DO COMPRIMENTO|PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO|VESTIDO PURO SEM SHORTS|PURE DRESS ONLY|\[ASSIMETRIA OBRIGATÓRIA|\[CRITICAL ANTI-SYMMETRY|\[REGRA MANDATÓRIA|\[REGRA OBRIGATÓRIA DO CENÁRIO 24|\[TECIDO E INFORMAÇÕES REAIS DO PRODUTO|Especificações reais informadas|TECIDO IDENTIFICADO:|Detalhes estruturais obrigatórios:|REGRA CONTRA FOTO DE REFERÊNCIA|\[MANDATORY FABRIC TEXTURE|User product info:|Exact fabric\/material:|\[TECIDO E DETALHES|REGRA CRÍTICA DE COMPRIMENTO|ATENÇÃO À COR EXCLUSIVA|Calçado nos pés:|Calçado obrigatório nos pés|REGRA DE COR DO CALÇADO|COR CONTRASTANTE|REGRA DE CONJUNTO COMPLETO|PROIBIDO BOLSAS|PRODUTO DA FOTO 1|PEÇA INFERIOR|CALÇA JEANS)/i.test(
+              /(\[COMPRIMENTO REAL DETECTADO|PRESERVAÇÃO 1:1 INTEGRAL DO COMPRIMENTO|PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO|VESTIDO PURO SEM SHORTS|PURE DRESS ONLY|\[ASSIMETRIA OBRIGATÓRIA|\[CRITICAL ANTI-SYMMETRY|\[REGRA MANDATÓRIA|\[REGRA OBRIGATÓRIA DO CENÁRIO 24|\[TECIDO E INFORMAÇÕES REAIS DO PRODUTO|Especificações reais informadas|TECIDO IDENTIFICADO:|Detalhes estruturais obrigatórios:|REGRA CONTRA FOTO DE REFERÊNCIA|\[MANDATORY FABRIC TEXTURE|User product info:|Exact fabric\/material:|\[TECIDO E DETALHES|REGRA CRÍTICA DE COMPRIMENTO|ATENÇÃO À COR EXCLUSIVA|Calçado nos pés:|Calçado obrigatório nos pés|REGRA DE COR DO CALÇADO|COR CONTRASTANTE|REGRA DE CONJUNTO COMPLETO|PROIBIDO BOLSAS|PRODUTO DA FOTO 1|PEÇA INFERIOR|CALÇA JEANS|POR DENTRO|MÃO FORA DO BOLSO)/i.test(
                 line
               )
             )
@@ -849,15 +897,15 @@ Generate a single, cohesive, unedited real-world mirror-selfie photograph captur
 1. REFERENCE IMAGE ${scenarioIdx} (EXACT ROOM ARCHITECTURE, 3D FLOOR PLANE & MASTER LIGHTING):
 - Preserve 100% of Reference Image ${scenarioIdx}'s real room architecture and decor: exact room geometry, walls, baseboards, doorway/doorframe, curtains (exact color, folds, fabric), doors, handles, floor planks/tiles, background items, and camera vantage point.
 - PERSPECTIVE RULE: Reference Image ${scenarioIdx} is ALREADY shot from the mirror's vantage point looking straight into the room. DO NOT add or draw a mirror frame, DO NOT rotate the room, and DO NOT invent or substitute any wall, door, floor, or curtain from Reference Image ${scenarioIdx}.
-- PHYSICAL ROOM INTERACTION: Allow the woman's physical presence inside Reference Image ${scenarioIdx} to naturally interact with the room's light — casting realistic contact occlusion and soft directional shadows onto Reference Image ${scenarioIdx}'s floor and subtle ambient depth against the room behind her.
+- PHYSICAL ROOM INTERACTION: Allow the ${isMaleOpenAI ? "man's" : "woman's"} physical presence inside Reference Image ${scenarioIdx} to naturally interact with the room's light — casting realistic contact occlusion and soft directional shadows onto Reference Image ${scenarioIdx}'s floor and subtle ambient depth against the room behind ${isMaleOpenAI ? 'him' : 'her'}.
 
-2. REFERENCE IMAGE ${modelIdx} (WOMAN'S IDENTITY, BODY & POSTURE ONLY — DISCARD HER OLD ROOM, SHOES & LIGHTING):
+2. REFERENCE IMAGE ${modelIdx} (${isMaleOpenAI ? "MAN'S" : "WOMAN'S"} IDENTITY, BODY & POSTURE ONLY — DISCARD ${isMaleOpenAI ? 'HIS' : 'HER'} OLD ROOM, SHOES & LIGHTING):
 ${modelIdentitySection}
 - 100% DISCARD AND IGNORE the bedroom, bed, door, walls, bright white wall edge-glow, studio/frontal lighting, old clothing, and old footwear of Reference Image ${modelIdx}.
 
 3. REFERENCE IMAGE ${productRangeLabel} (EXACT GARMENT & COLOR ONLY — DISCARD ANY PERSON/BACKGROUND):
-- She wears the EXACT garment shown in Reference Image ${productRangeLabel}: 1:1 exact color/shade/print pattern, fabric texture${fabricSpec.hasInfo ? ` (${fabricSpec.compactLineEn})` : ''}, seams, stitching, pleats/ruffles, cut, neckline, straps, and ${proportionalHemlineAnchorOpenAI} (NEVER crop/eat the bottom of the garment, and NEVER alter seams, print, texture, or shape anywhere on the top or bottom of the garment; if Reference Image ${productRangeLabel} is low-resolution, blurry, dark, or pixelated, actively de-pixelate and synthesize razor-sharp high-definition natural fabric weave/threads from ${fabricSpec.hasInfo ? fabricSpec.fabricSummaryLabel : 'the authentic garment weave'} so the generated fabric is crisper and sharper than the reference when zoomed in), physically shaded by Reference Image ${scenarioIdx}'s ambient room light.${pureDressNoShortsDirectiveOpenAI}
-- Harmonious matching footwear planted firmly on Reference Image ${scenarioIdx}'s floor only if her feet are left visible by the garment's exact visual length in Reference Image ${productRangeLabel} (never shorten or lengthen the garment hem to reveal or hide shoes).
+- ${isMaleOpenAI ? 'He wears' : 'She wears'} the EXACT garment shown in Reference Image ${productRangeLabel}: 1:1 exact color/shade/print pattern, fabric texture${fabricSpec.hasInfo ? ` (${fabricSpec.compactLineEn})` : ''}, seams, stitching, pleats/ruffles, cut, neckline, straps, and ${proportionalHemlineAnchorOpenAI} (NEVER crop/eat the bottom of the garment, and NEVER alter seams, print, texture, or shape anywhere on the top or bottom of the garment; if Reference Image ${productRangeLabel} is low-resolution, blurry, dark, or pixelated, actively de-pixelate and synthesize razor-sharp high-definition natural fabric weave/threads from ${fabricSpec.hasInfo ? fabricSpec.fabricSummaryLabel : 'the authentic garment weave'} so the generated fabric is crisper and sharper than the reference when zoomed in), physically shaded by Reference Image ${scenarioIdx}'s ambient room light.${pureDressNoShortsDirectiveOpenAI}${maleComplement3ImgRule}
+- Harmonious matching footwear planted firmly on Reference Image ${scenarioIdx}'s floor only if ${isMaleOpenAI ? 'his' : 'her'} feet are left visible by the garment's exact visual length in Reference Image ${productRangeLabel} (never shorten or lengthen the garment hem to reveal or hide shoes).
 - 100% IGNORE any person, face, body, tattoos, or background in Reference Image ${productRangeLabel}.
 
 ${scenarioRelightAndEdgeBlendDirective}${scenario24FlashOpenAI}
@@ -878,15 +926,39 @@ PHOTOGRAPHIC REALISM: ${isUltraRealismEnabled ? 'Authentic candid unedited real-
           .replace(/Foto 1\b/gi, productRange)
           .replace(/Foto 2\b/gi, 'Reference Image 1');
         if (isMaleOpenAI) {
-          const isExplicitBottomMale = /PEÇA DA PARTE DE BAIXO|bottom garment/i.test(cleanPrompt);
-          const isExplicitTopMale = /PEÇA DA PARTE DE CIMA|upper-body piece|upper garment/i.test(cleanPrompt);
-          const contrastRuleMale = isExplicitBottomMale
-            ? 'Dress the man in a MASCULINE shirt/t-shirt/polo matching Reference Image 1’s store style in a STRICTLY CONTRASTING COLOR from the bottoms (if bottoms/pants/shorts are black/dark -> light/white/beige/light-grey top; if bottoms are white/light -> dark/black/navy/olive top; NEVER same color top and bottom).'
+          const userAskedHandInPocket2Img =
+            /m[aã]os?\s+n[oa]s?\s+bolsos?|hands?\s+in\s+pockets?/i.test(additionalInstructions || '');
+          const userAskedUntucked2Img =
+            /\b(por\s+fora|solta\s+por\s+fora|camisa\s+solta|camiseta\s+solta|untucked)\b/i.test(
+              additionalInstructions || ''
+            );
+          const isConjunto2Img =
+            /\b(conjunto|conjuntinho)\b|REGRA DE CONJUNTO COMPLETO|FULL MATCHING SET/i.test(
+              `${prompt || ''} ${additionalInstructions || ''}`
+            );
+          const isExplicitBottomMale =
+            !isConjunto2Img && /PEÇA DA PARTE DE BAIXO|bottom garment/i.test(cleanPrompt);
+          const isExplicitTopMale =
+            !isConjunto2Img &&
+            !isExplicitBottomMale &&
+            /PEÇA DA PARTE DE CIMA|upper-body piece|upper garment/i.test(cleanPrompt);
+          const maleTuckInRule2Img =
+            isExplicitBottomMale && !userAskedUntucked2Img
+              ? ' The complementary shirt/t-shirt/polo MUST be tucked cleanly INSIDE the waistband of the pants/shorts so the entire waistband, drawstring/button closure, and upper pockets stay 100% visible and uncovered (NEVER untucked hanging over the waist!).'
+              : '';
+          const contrastRuleMale = isConjunto2Img
+            ? `Reproduce BOTH top and bottom pieces of the matching set 1:1 as shown in ${productRange} in their exact reference colors and details.`
+            : isExplicitBottomMale
+            ? `Dress the man in a MASCULINE shirt/t-shirt/polo matching Reference Image 1’s style in a STRICTLY CONTRASTING COLOR from the bottoms (if bottoms/pants/shorts are black/dark -> light/white/beige/light-grey top; if bottoms are white/light -> dark/black/navy/olive top; NEVER same color top and bottom).${maleTuckInRule2Img}`
             : isExplicitTopMale
-            ? 'Dress the man in MASCULINE pants/shorts matching Reference Image 1’s store style in a STRICTLY CONTRASTING COLOR from the top (if top is light/white -> dark pants/shorts; if top is black/dark -> light khaki/beige/off-white/light-grey bottoms; NEVER same color top and bottom).'
+            ? 'Dress the man in MASCULINE pants/shorts matching Reference Image 1’s style in a STRICTLY CONTRASTING COLOR from the top (if top is light/white -> dark pants/shorts; if top is black/dark -> light khaki/beige/off-white/light-grey bottoms; NEVER same color top and bottom).'
             : 'Reproduce the exact advertised garment 1:1 and pair any complementary garment in a STRICTLY CONTRASTING MASCULINE COLOR matching the scene style (NEVER make top and bottom the same color).';
+          const noPocketRule2Img =
+            !isThematicOpenAI && !userAskedHandInPocket2Img
+              ? '\n- MANDATORY POSE RULE (NO HAND IN POCKET): Even though Reference Image 1 shows a hand inside a pocket, STRICTLY DO NOT put his hand inside any pocket! Keep one hand holding the smartphone naturally as in Reference Image 1 and place his OTHER hand completely OUTSIDE any pocket, relaxed naturally beside his hip/thigh with fingers relaxed and visible (NEVER tucked or hidden inside any pocket of the shorts/pants).'
+              : '';
           effectivePrompt = `[STRICT 2-IMAGE EDIT DIRECTIVE - MALE GALLERY MODEL & STORE/SCENE BASE + EXACT PRODUCT]:
-- REFERENCE IMAGE 1 (MAN & SCENE BASE — KEEP IDENTICAL): Preserve 100% the exact same man from Reference Image 1: exact same body mass and build (whether athletic/fit or heavy plus-size — NEVER slim down a plus-size model), exact same skin tone, exact same age/grey or dark beard, cowboy hat if present, watch, belt, hands, pose, and EXACT same store/shelves/floor/lighting/background from Reference Image 1.
+- REFERENCE IMAGE 1 (MAN & SCENE BASE — KEEP IDENTICAL): Preserve 100% the exact same man from Reference Image 1: exact same body mass and build (whether athletic/fit or heavy plus-size — NEVER slim down a plus-size model), exact same skin tone, exact same age/grey or dark beard, cowboy hat if present, watch, belt, natural pose, and EXACT same store/room/shelves/floor/lighting/background from Reference Image 1.${noPocketRule2Img}
 - STRICT FRAMING & FACE LOCK: ${allowsFaceOpenAI ? 'Keep the exact same visible male face, eyes, beard, expression, and hat/hair from Reference Image 1.' : 'Keep the EXACT chin-down cropped headless/faceless framing of Reference Image 1 (cropped cleanly at chin/jawline with ZERO eyes/nose/forehead — and strictly DO NOT invent or add a smartphone in his hand if Reference Image 1 is not holding a phone!).'}
 - ${productRange.toUpperCase()} (ADVERTISED GARMENT 1:1 + CONTRASTING COMPLEMENTARY PIECE): Dress the man from Reference Image 1 in the EXACT garment shown in ${productRange} (1:1 color/shade, fabric weave, stitching, pockets, collar/sleeves/hem, buttons/zippers). ${contrastRuleMale} Ignore 100% any person, face, tattoos, or background from ${productRange}.
 - SEAMLESS RELIGHTING: Match Reference Image 1's ambient lighting, shadows, and camera clarity${isThematicOpenAI ? ' (preserve all background shelves/decor/lighting of Reference Image 1 intact)' : ''}.

@@ -1,4 +1,5 @@
 import { X, Download } from 'lucide-react';
+import { JpegSafeImage, resolveJpegDisplayUrl } from '../utils/jpegDisplayUrl';
 
 interface ImageViewerModalProps {
   isOpen: boolean;
@@ -15,10 +16,11 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
 }) => {
   if (!isOpen || !imageUrl) return null;
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
+    const resolvedUrl = await resolveJpegDisplayUrl(imageUrl, title);
     const a = document.createElement('a');
-    a.href = imageUrl;
-    a.download = `${title.toLowerCase().replace(/\s+/g, '_')}_9x16.png`;
+    a.href = resolvedUrl || imageUrl;
+    a.download = `${title.toLowerCase().replace(/[^a-z0-9_-]+/g, '_')}_9x16.jpg`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -36,7 +38,12 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
 
         <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl p-2 w-full">
           <div className="aspect-[9/16] w-full rounded-2xl overflow-hidden bg-black relative">
-            <img src={imageUrl} alt={title} className="w-full h-full object-contain" />
+            <JpegSafeImage
+              src={imageUrl}
+              filenameHint={title}
+              alt={title}
+              className="w-full h-full object-contain"
+            />
           </div>
 
           <div className="p-4 flex items-center justify-between">

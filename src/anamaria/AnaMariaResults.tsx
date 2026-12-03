@@ -54,6 +54,7 @@ import {
 import { resolveKlingFixedVideoPrompt } from './anaMariaPrompts';
 import { getMasterPromptById } from './masterPromptsData';
 import { getThematicCategoryLabel } from './thematicGalleryData';
+import { JpegSafeImage } from '../utils/jpegDisplayUrl';
 import { VideoFidelityAuditor } from '../produtos2/VideoFidelityAuditor';
 import { AIProfile } from '../config/aiProfiles';
 
@@ -505,14 +506,17 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
     try {
       const hasCustomModelOrColorLabel = Boolean(
         item.colorName &&
-          (item.colorName.startsWith('Modelo ') || item.colorName.includes('•'))
+          (item.colorName.startsWith('Modelo ') ||
+            item.colorName.startsWith('Cenário ') ||
+            item.colorName.includes('•'))
       );
       const namePrefix =
         imagesList.length > 1
           ? hasCustomModelOrColorLabel
             ? `${result.productName} - ${item.colorName!.replace(/\s*•\s*/g, ' ')}`
             : `${result.productName} - Cor ${item.colorGroupIndex + 1}`
-          : item.colorName && item.colorName.startsWith('Modelo ')
+          : item.colorName &&
+            (item.colorName.startsWith('Modelo ') || item.colorName.startsWith('Cenário '))
           ? `${result.productName} - ${item.colorName}`
           : result.productName;
       await downloadAnaMariaSingleImage(
@@ -1051,7 +1055,9 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
               <Palette className="w-4 h-4 text-sky-400" />
               <h3 className="text-xs sm:text-sm font-black text-white uppercase tracking-wide">
                 {!result.hasMultipleColors
-                  ? `Modelos Gerados (${imagesList.length} imagens • 1 Prompt)`
+                  ? imagesList.some((im) => im.colorName?.startsWith('Cenário '))
+                    ? `Cenários Gerados (${imagesList.length} imagens • 1 Prompt)`
+                    : `Modelos Gerados (${imagesList.length} imagens • 1 Prompt)`
                   : `Cores Geradas (${imagesList.length} imagem${imagesList.length === 1 ? '' : 'ns'} • 1 Prompt)`}
               </h3>
             </div>
@@ -1089,8 +1095,9 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
                   }`}
                 >
                   <div className="relative aspect-[9/16] w-full rounded-lg overflow-hidden bg-black">
-                    <img
+                    <JpegSafeImage
                       src={imgItem.imageUrl}
+                      filenameHint={`${result.productName || 'Peca'}-${imgItem.colorName || 'img'}`}
                       alt={`${result.productName || 'Peça'} - ${imgItem.colorName}`}
                       className="w-full h-full object-cover"
                     />
@@ -1218,8 +1225,9 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
 
             {/* Imagem Vertical 9:16 */}
             <div className="relative aspect-[9/16] w-full rounded-xl overflow-hidden bg-black flex items-center justify-center">
-              <img
+              <JpegSafeImage
                 src={activeImageItem.imageUrl}
+                filenameHint={`${result.productName || 'Peca'}-${activeImageItem.colorName || 'Principal'}`}
                 alt={`Modo Ana Maria - ${result.productName || 'Peça de Vestuário'}`}
                 className="w-full h-full object-cover"
               />

@@ -275,14 +275,17 @@ export async function exportAnaMariaZip(
     const imgItem = imagesToExport[i];
     const hasCustomModelOrColorLabel = Boolean(
       imgItem.colorName &&
-        (imgItem.colorName.startsWith('Modelo ') || imgItem.colorName.includes('•'))
+        (imgItem.colorName.startsWith('Modelo ') ||
+          imgItem.colorName.startsWith('Cenário ') ||
+          imgItem.colorName.includes('•'))
     );
     const itemNamePrefix =
       imagesToExport.length > 1
         ? hasCustomModelOrColorLabel
           ? `${cleanName} - ${imgItem.colorName!.replace(/\s*•\s*/g, ' ')}`
           : `${cleanName} - Cor ${imgItem.colorGroupIndex + 1}`
-        : imgItem.colorName && imgItem.colorName.startsWith('Modelo ')
+        : imgItem.colorName &&
+          (imgItem.colorName.startsWith('Modelo ') || imgItem.colorName.startsWith('Cenário '))
         ? `${cleanName} - ${imgItem.colorName}`
         : result.productName;
     try {

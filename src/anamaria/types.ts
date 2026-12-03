@@ -66,7 +66,7 @@ export interface AnaMariaFormState {
   isThematicCategoryApproved?: boolean; // true quando o usuário aprova ou escolhe ativamente o cenário temático
   selectedThematicModelIds?: string[]; // IDs selecionados na galeria temática masculina (1 ou múltiplos)
   isThematicSelectionManual?: boolean; // true quando o usuário clicou manualmente na galeria temática
-  useThematicGallery?: boolean; // Padrão: true quando Homem (usa cenários temáticos masculinos)
+  useThematicGallery?: boolean; // Padrão: false (opcional ao ativar no card temático)
   additionalInstructions: string; // Prioridade máxima
   imageModel: AnaMariaImageModel; // Padrão: 'openai'
   videoPromptLimit: AnaMariaVideoPromptLimit; // Padrão: 'unlimited'
@@ -74,7 +74,8 @@ export interface AnaMariaFormState {
   selectedMasterId?: AnaMariaMasterId; // Padrão: 'mestra_ana_maria'
   isManualMasterSelection?: boolean; // true se usuário clicou manualmente na galeria de prompts
   selectedScenarioId?: string; // ID do cenário escolhido da vitrine (ex.: 'cenario_0')
-  selectedScenarioNumber?: number; // Número do cenário escolhido (1 a 24)
+  selectedScenarioIds?: string[]; // Múltiplos cenários escolhidos no Item 8 (batch de cenários)
+  selectedScenarioNumber?: number; // Número do cenário escolhido (1 a 25)
   selectedScenarioUrl?: string; // URL da imagem cheia
   selectedScenarioBase64?: string; // Base64 da imagem cheia para inpainting
   selectedModelGalleryId?: string; // ID da modelo escolhida no Item 10 (ex.: 'modelo_1_ana_maria')
@@ -181,6 +182,7 @@ export interface AnaMariaResultState {
   presentationMode?: AnaMariaPresentationMode;
   selectedMasterId?: AnaMariaMasterId;
   selectedScenarioId?: string;
+  selectedScenarioIds?: string[];
   selectedScenarioNumber?: number;
   selectedModelGalleryId?: string;
   selectedModelGalleryNumber?: number;
