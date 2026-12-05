@@ -1962,16 +1962,6 @@ async function generateImageWithSeedream(params: {
     params.additionalInstructions &&
       /m[aã]os?\s+n[oa]s?\s+bolsos?|hands?\s+in\s+pockets?/i.test(params.additionalInstructions)
   );
-  const userAskedUntuckedSeedream = Boolean(
-    params.additionalInstructions &&
-      /\b(por\s+fora|solta\s+por\s+fora|camisa\s+solta|camiseta\s+solta|untucked)\b/i.test(
-        params.additionalInstructions
-      )
-  );
-  const maleTuckDirectiveSeedream =
-    isMaleSeedream && isExplicitBottomSeedream && !isFullSetSeedream && !userAskedUntuckedSeedream
-      ? ' A camisa/camiseta/polo complementar DEVE estar obrigatoriamente POR DENTRO da calça/bermuda, deixando todo o cós, botões/cordão e bolsos da cintura 100% visíveis (NUNCA por fora cobrindo a cintura).'
-      : '';
   const maleNoPocketDirectiveSeedream =
     isMaleSeedream && hasModelRefSeedream && !isThematicSeedream && !userAskedHandInPocketSeedream
       ? '- [REGRA OBRIGATÓRIA — MÃO FORA DO BOLSO]: Mesmo que a Foto 2 mostre uma mão no bolso, NÃO gere a mão dentro do bolso! Uma mão segura normalmente o celular e a OUTRA mão fica 100% FORA de qualquer bolso, relaxada naturalmente ao lado do corpo/coxa com os dedos visíveis.\n'
@@ -1983,7 +1973,7 @@ async function generateImageWithSeedream(params: {
     ? `[CONJUNTO COMPLETO 1:1]: Reproduza AMBAS as peças (parte de cima e parte de baixo) da Foto 1 com 100% fidelidade de cor, tecido e modelagem, vestindo ${isMaleSeedream ? 'o modelo masculino' : 'a modelo'} sem trocar nenhuma das duas peças.\n`
     : (isUpperPieceSeedream
         ? `[PEÇA DE CIMA 1:1 + BAIXO CONTRASTANTE]: Mantenha a peça superior idêntica à Foto 1 e combine com ${isMaleSeedream ? 'calça/bermuda masculina' : 'calça/saia'} de cor harmônica CONTRASTANTE (nunca igual à de cima).\n`
-        : `[PEÇA DE BAIXO 1:1 + CIMA CONTRASTANTE]: Mantenha a peça inferior idêntica à Foto 1 e combine com ${isMaleSeedream ? 'camisa/camiseta masculina' : 'blusa/top'} de cor harmônica CONTRASTANTE (nunca igual à de baixo).${maleTuckDirectiveSeedream}\n`);
+        : `[PEÇA DE BAIXO 1:1 + CIMA CONTRASTANTE]: Mantenha a peça inferior idêntica à Foto 1 e combine com ${isMaleSeedream ? 'camisa/camiseta masculina' : 'blusa/top'} de cor harmônica CONTRASTANTE (nunca igual à de baixo).\n`);
 
   const frontalPoseDirectiveSeedream =
     `[POSE DE FRENTE]: ${isMaleSeedream ? 'Modelo masculino de frente' : 'Modelo de frente'} para o espelho. Extraia APENAS a roupa da Foto 1 (jamais copie pessoa, rosto ou pose da Foto 1).\n`;

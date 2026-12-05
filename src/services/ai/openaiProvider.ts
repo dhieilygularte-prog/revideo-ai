@@ -808,10 +808,6 @@ Retorne estritamente um JSON estruturado:
           : '';
         const userAskedHandInPocketOpenAI =
           /m[aã]os?\s+n[oa]s?\s+bolsos?|hands?\s+in\s+pockets?/i.test(additionalInstructions || '');
-        const userAskedUntuckedOpenAI =
-          /\b(por\s+fora|solta\s+por\s+fora|camisa\s+solta|camiseta\s+solta|untucked)\b/i.test(
-            additionalInstructions || ''
-          );
         const isConjunto3ImgOpenAI =
           /\b(conjunto|conjuntinho)\b|REGRA DE CONJUNTO COMPLETO|FULL MATCHING SET/i.test(
             `${prompt || ''} ${additionalInstructions || ''}`
@@ -831,11 +827,7 @@ Retorne estritamente um JSON estruturado:
           ? isConjunto3ImgOpenAI
             ? ` Reproduce BOTH top and bottom pieces of the matching set 1:1 from Reference Image ${productRangeLabel}.`
             : isExplicitBottom3Img
-            ? ` Pair with a harmonious contrasting-color masculine shirt/t-shirt/polo (NEVER same color as bottoms!)${
-                !userAskedUntuckedOpenAI
-                  ? ' cleanly TUCKED INSIDE the waistband of the pants/shorts so the entire waistband, closure, and pockets remain 100% visible (NEVER untucked over the waistband!).'
-                  : '.'
-              }`
+            ? ' Pair with a harmonious contrasting-color masculine shirt/t-shirt/polo (NEVER same color as bottoms!).'
             : isExplicitTop3Img
             ? ' Pair with harmonious contrasting-color masculine pants/shorts (NEVER same color as top!).'
             : ' Pair any complementary piece in a strictly contrasting harmonious masculine color (NEVER same color top and bottom).'
@@ -877,7 +869,7 @@ Retorne estritamente um JSON estruturado:
           ...(prompt
             .split('\n')
             .filter((line) =>
-              /(\[COMPRIMENTO REAL DETECTADO|PRESERVAÇÃO 1:1 INTEGRAL DO COMPRIMENTO|PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO|VESTIDO PURO SEM SHORTS|PURE DRESS ONLY|\[ASSIMETRIA OBRIGATÓRIA|\[CRITICAL ANTI-SYMMETRY|\[REGRA MANDATÓRIA|\[REGRA OBRIGATÓRIA DO CENÁRIO 24|\[TECIDO E INFORMAÇÕES REAIS DO PRODUTO|Especificações reais informadas|TECIDO IDENTIFICADO:|Detalhes estruturais obrigatórios:|REGRA CONTRA FOTO DE REFERÊNCIA|\[MANDATORY FABRIC TEXTURE|User product info:|Exact fabric\/material:|\[TECIDO E DETALHES|REGRA CRÍTICA DE COMPRIMENTO|ATENÇÃO À COR EXCLUSIVA|Calçado nos pés:|Calçado obrigatório nos pés|REGRA DE COR DO CALÇADO|COR CONTRASTANTE|REGRA DE CONJUNTO COMPLETO|PROIBIDO BOLSAS|PRODUTO DA FOTO 1|PEÇA INFERIOR|CALÇA JEANS|POR DENTRO|MÃO FORA DO BOLSO)/i.test(
+              /(\[COMPRIMENTO REAL DETECTADO|PRESERVAÇÃO 1:1 INTEGRAL DO COMPRIMENTO|PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO|VESTIDO PURO SEM SHORTS|PURE DRESS ONLY|\[ASSIMETRIA OBRIGATÓRIA|\[CRITICAL ANTI-SYMMETRY|\[REGRA MANDATÓRIA|\[REGRA OBRIGATÓRIA DO CENÁRIO 24|\[TECIDO E INFORMAÇÕES REAIS DO PRODUTO|Especificações reais informadas|TECIDO IDENTIFICADO:|Detalhes estruturais obrigatórios:|REGRA CONTRA FOTO DE REFERÊNCIA|\[MANDATORY FABRIC TEXTURE|User product info:|Exact fabric\/material:|\[TECIDO E DETALHES|REGRA CRÍTICA DE COMPRIMENTO|ATENÇÃO À COR EXCLUSIVA|Calçado nos pés:|Calçado obrigatório nos pés|REGRA DE COR DO CALÇADO|COR CONTRASTANTE|REGRA DE CONJUNTO COMPLETO|PROIBIDO BOLSAS|PRODUTO DA FOTO 1|PEÇA INFERIOR|CALÇA JEANS|MÃO FORA DO BOLSO)/i.test(
                 line
               )
             )
@@ -928,10 +920,6 @@ PHOTOGRAPHIC REALISM: ${isUltraRealismEnabled ? 'Authentic candid unedited real-
         if (isMaleOpenAI) {
           const userAskedHandInPocket2Img =
             /m[aã]os?\s+n[oa]s?\s+bolsos?|hands?\s+in\s+pockets?/i.test(additionalInstructions || '');
-          const userAskedUntucked2Img =
-            /\b(por\s+fora|solta\s+por\s+fora|camisa\s+solta|camiseta\s+solta|untucked)\b/i.test(
-              additionalInstructions || ''
-            );
           const isConjunto2Img =
             /\b(conjunto|conjuntinho)\b|REGRA DE CONJUNTO COMPLETO|FULL MATCHING SET/i.test(
               `${prompt || ''} ${additionalInstructions || ''}`
@@ -942,14 +930,10 @@ PHOTOGRAPHIC REALISM: ${isUltraRealismEnabled ? 'Authentic candid unedited real-
             !isConjunto2Img &&
             !isExplicitBottomMale &&
             /PEÇA DA PARTE DE CIMA|upper-body piece|upper garment/i.test(cleanPrompt);
-          const maleTuckInRule2Img =
-            isExplicitBottomMale && !userAskedUntucked2Img
-              ? ' The complementary shirt/t-shirt/polo MUST be tucked cleanly INSIDE the waistband of the pants/shorts so the entire waistband, drawstring/button closure, and upper pockets stay 100% visible and uncovered (NEVER untucked hanging over the waist!).'
-              : '';
           const contrastRuleMale = isConjunto2Img
             ? `Reproduce BOTH top and bottom pieces of the matching set 1:1 as shown in ${productRange} in their exact reference colors and details.`
             : isExplicitBottomMale
-            ? `Dress the man in a MASCULINE shirt/t-shirt/polo matching Reference Image 1’s style in a STRICTLY CONTRASTING COLOR from the bottoms (if bottoms/pants/shorts are black/dark -> light/white/beige/light-grey top; if bottoms are white/light -> dark/black/navy/olive top; NEVER same color top and bottom).${maleTuckInRule2Img}`
+            ? 'Dress the man in a MASCULINE shirt/t-shirt/polo matching Reference Image 1’s style in a STRICTLY CONTRASTING COLOR from the bottoms (if bottoms/pants/shorts are black/dark -> light/white/beige/light-grey top; if bottoms are white/light -> dark/black/navy/olive top; NEVER same color top and bottom).'
             : isExplicitTopMale
             ? 'Dress the man in MASCULINE pants/shorts matching Reference Image 1’s style in a STRICTLY CONTRASTING COLOR from the top (if top is light/white -> dark pants/shorts; if top is black/dark -> light khaki/beige/off-white/light-grey bottoms; NEVER same color top and bottom).'
             : 'Reproduce the exact advertised garment 1:1 and pair any complementary garment in a STRICTLY CONTRASTING MASCULINE COLOR matching the scene style (NEVER make top and bottom the same color).';

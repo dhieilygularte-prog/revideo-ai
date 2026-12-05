@@ -565,20 +565,12 @@ export function shouldKeepMaleHandOutOfPocket(additionalInstructions: string = '
   return !/m[aã]os?\s+n[oa]s?\s+bolsos?|hands?\s+in\s+pockets?/i.test(additionalInstructions);
 }
 
-export function shouldTuckInMaleTop(additionalInstructions: string = ''): boolean {
-  return !/\b(por\s+fora|solta\s+por\s+fora|camisa\s+solta|camiseta\s+solta|untucked)\b/i.test(
-    additionalInstructions
-  );
-}
-
 /**
  * REGRA UNIVERSAL DE PEÇAS COMPLEMENTARES E CONTRASTE OBRIGATÓRIO DE COR (MODO ANA MARIA)
  * - Quando a peça gerada for da parte de baixo (calça, bermuda, saia, short), a parte de cima criada pelo app
  *   DEVE SEMPRE ser em COR CONTRASTANTE mas que combine e fique harmônica (para o robô do TikTok não confundir uma peça com a outra).
  * - Quando a peça gerada for da parte de cima (blusa, top, cropped, camisa, jaqueta, etc.), a parte de baixo criada pelo app
  *   DEVE SEMPRE ser em COR CONTRASTANTE mas que combine e fique harmônica.
- * - Quando a peça à venda for uma peça de baixo MASCULINA avulsa (bermuda, short, calça), a camisa/camiseta complementar deve ficar POR DENTRO
- *   da peça de baixo (salvo se o usuário pedir por fora nas instruções adicionais).
  * - Porém, quando for um CONJUNTO (ex: bermuda e saia, calça e blusinha, calça e top, calça e blusa, bermuda e blusa, conjunto de academia, etc.)
  *   ou peça de corpo inteiro (vestido, macacão), AMBAS as peças são reproduzidas 100% como na imagem de referência (mesmas cores exatas da foto de referência).
  */
@@ -658,17 +650,10 @@ export function detectComplementaryGarment(
 
   if (isLower && !isUpper) {
     if (isMale) {
-      const wantsTuckIn = shouldTuckInMaleTop(additionalInstructions);
-      const tuckInPt = wantsTuckIn
-        ? `\n- REGRA OBRIGATÓRIA DE CAMISA/CAMISETA POR DENTRO (EXIBIÇÃO DA CINTURA E CÓS): A camisa, camiseta ou polo masculina complementar DEVE obrigatoriamente ficar colocada POR DENTRO da ${productName || 'bermuda/calça'} (tucked inside waistband), deixando todo o cós, elástico/botão, cordão, passantes e bolsos superiores/frontais da peça à venda 100% visíveis e descobertos. É TERMINANTEMENTE PROIBIDO deixar a camisa solta por fora cobrindo a cintura ou a parte superior da bermuda/calça.`
-        : '';
-      const tuckInEn = wantsTuckIn
-        ? ' [MANDATORY TUCKED-IN SHIRT]: The complementary masculine shirt/t-shirt/polo MUST be tucked cleanly INSIDE the waistband of the advertised shorts/pants so the full waistband, front closure/drawstring, and upper pockets remain 100% uncovered and clearly visible (NEVER hanging untucked over the waistband).'
-        : '';
       return {
         type: 'lower_only',
-        directiveTextPt: `REGRA DE PARTE DE CIMA EM COR CONTRASTANTE HARMÔNICA:\nComo o produto anunciado é uma PEÇA DA PARTE DE BAIXO (${productName}), ela deve manter 100% a cor, modelagem e bolsos da Foto 1, e a peça masculina complementar na parte de cima (camiseta, camisa ou polo combinando com o cenário) DEVE SEMPRE ser em COR CONTRASTANTE e harmônica (NUNCA da mesma cor da parte de baixo: se a calça/bermuda for escura ou preta, use camiseta/camisa clara — branca, off-white, bege ou cinza claro; se a calça/bermuda for clara ou branca, use camiseta/camisa escura — preta, azul-marinho, verde militar ou marrom).${tuckInPt}`,
-        directiveTextEn: `[MANDATORY CONTRASTING TOP GARMENT]: The advertised product is a bottom garment (${productName}) in its exact reference color. Dress the model in a complementary masculine shirt/t-shirt/polo fitting the scenario style in a CONTRASTING YET HARMONIOUS COLOR (never the same color as the bottom piece — light top if bottom is black/dark, dark top if bottom is white/light).${tuckInEn}`,
+        directiveTextPt: `REGRA DE PARTE DE CIMA EM COR CONTRASTANTE HARMÔNICA:\nComo o produto anunciado é uma PEÇA DA PARTE DE BAIXO (${productName}), ela deve manter 100% a cor, modelagem e bolsos da Foto 1, e a peça masculina complementar na parte de cima (camiseta, camisa ou polo combinando com o cenário) DEVE SEMPRE ser em COR CONTRASTANTE e harmônica (NUNCA da mesma cor da parte de baixo: se a calça/bermuda for escura ou preta, use camiseta/camisa clara — branca, off-white, bege ou cinza claro; se a calça/bermuda for clara ou branca, use camiseta/camisa escura — preta, azul-marinho, verde militar ou marrom).`,
+        directiveTextEn: `[MANDATORY CONTRASTING TOP GARMENT]: The advertised product is a bottom garment (${productName}) in its exact reference color. Dress the model in a complementary masculine shirt/t-shirt/polo fitting the scenario style in a CONTRASTING YET HARMONIOUS COLOR (never the same color as the bottom piece — light top if bottom is black/dark, dark top if bottom is white/light).`,
       };
     }
     return {
