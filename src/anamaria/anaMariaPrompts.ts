@@ -632,7 +632,7 @@ function getMaleTacticalLookRule(
   // SE A PEÇA ENVIADA É CAMISA TÁTICA (complementaryTarget === 'bottom'):
   // MARROM, CARAMELO, CAQUI, CAPPUCCINO e CREME são a MESMA COR ("marrom/caramelo").
   const isGreenOrNavyShirt =
-    /\b(verde|green|militar|olive|oliva|musgo|menta|esmeralda|sage|azul[\s-]?marinho|marinho|navy|dark\s*blue)\b/.test(
+    /\b(verde|green|militar|olive|oliva|musgo|menta|esmeralda|sage|azul[\s-]?marinho|azul[\s-]?escuro|marinho|navy|dark\s*blue|indigo)\b/.test(
       norm
     );
   if (isGreenOrNavyShirt) {
@@ -1484,6 +1484,100 @@ function buildDressLengthAndSlitDirectives(
   return { imageLengthRule, imageSlitRule, videoSlitRule };
 }
 
+export function buildShirtPocketAndFabricLock(params: {
+  productName?: string;
+  productInfo?: string;
+  fabricType?: string;
+  additionalInstructions?: string;
+  influencer?: AnaMariaInfluencer;
+  dressInspection?: AnaMariaDressInspection;
+  complementaryType?: ComplementaryGarmentInfo['type'];
+  isTacticalHint?: boolean;
+}): {
+  pocketRulePt: string;
+  pocketRuleEn: string;
+  fabricRulePt: string;
+  fabricRuleEn: string;
+  combinedPt: string;
+  combinedEn: string;
+} {
+  const {
+    productName = '',
+    productInfo = '',
+    fabricType = '',
+    additionalInstructions = '',
+    influencer = 'Mulher',
+    dressInspection,
+    complementaryType,
+    isTacticalHint = false,
+  } = params;
+
+  const isMale = influencer === 'Homem';
+  const cleanedProductText = stripStylingSuggestionClauses(productInfo);
+  const rawCombined = `${productName} ${cleanedProductText} ${additionalInstructions}`.toLowerCase();
+  const isShirtLike =
+    complementaryType === 'upper_only' ||
+    dressInspection?.garmentCategory === 'upper' ||
+    /\b(camisa|camisas|jaqueta|corta[\s-]?vento|overshirt|parca)\b/i.test(rawCombined);
+
+  const isTacticalContext =
+    Boolean(isTacticalHint) ||
+    /\b(t[aá]tic[oa]s?|tactical|militar(?:es)?|rip\s*stop|camuflad[oa]|camouflage|operacional|combat|airsoft|ex[eé]rcito|multicam|cappuccino)\b/i.test(
+      `${productName} ${productInfo} ${fabricType} ${additionalInstructions}`
+    );
+
+  let pocketRulePt = '';
+  let pocketRuleEn = '';
+  const pocketCount = dressInspection?.frontChestPocketCount;
+
+  if (pocketCount === 2) {
+    pocketRulePt =
+      '[FIDELIDADE OBRIGATÓRIA DE 2 BOLSOS FRONTAIS NO PEITO]: A peça da Foto 1 possui EXATAMENTE 2 BOLSOS FRONTAIS NO PEITO (um bolso no peito esquerdo e outro bolso simétrico no peito direito, com o mesmo formato, abas e botões da Foto 1). É TERMINANTEMENTE PROIBIDO gerar com apenas 1 bolso ou apagar um dos bolsos! Posicione o braço/celular sem tampar os dois bolsos para que AMBOS os 2 bolsos no peito apareçam visíveis 1:1.';
+    pocketRuleEn =
+      '[MANDATORY 2 FRONT CHEST POCKETS LOCK]: Reference Photo 1 has EXACTLY TWO (2) symmetrical front chest pockets (BOTH left chest AND right chest!). STRICTLY FORBIDDEN to render only 1 pocket or drop/hide one pocket — position the arm/phone so BOTH chest pockets remain clearly visible 1:1!';
+  } else if (pocketCount === 1) {
+    pocketRulePt =
+      '[FIDELIDADE OBRIGATÓRIA DE APENAS 1 BOLSO NO PEITO]: A peça da Foto 1 possui EXATAMENTE 1 ÚNICO BOLSO frontal no peito. Reproduza EXATAMENTE 1 bolso no mesmo lado da Foto 1 (PROIBIDO inventar um 2º bolso ou remover o bolso único!).';
+    pocketRuleEn =
+      '[MANDATORY 1 FRONT CHEST POCKET LOCK]: Reference Photo 1 has ONLY ONE (1) single front chest pocket. Render EXACTLY 1 chest pocket on the same side as Photo 1 (strictly FORBIDDEN to invent a 2nd pocket or remove it).';
+  } else if (pocketCount === 0) {
+    pocketRulePt =
+      '[FIDELIDADE DE 0 BOLSOS NO PEITO]: A peça da Foto 1 NÃO possui bolsos no peito — mantenha o peito liso sem inventar bolsos.';
+    pocketRuleEn =
+      '[ZERO CHEST POCKETS LOCK]: Reference Photo 1 has NO chest pockets — keep the chest clean with zero invented pockets.';
+  } else if (isShirtLike) {
+    pocketRulePt =
+      '[FIDELIDADE EXATA NA QUANTIDADE DE BOLSOS NO PEITO]: Conte e reproduza 1:1 os bolsos frontais exatos da camisa da Foto 1 — se a Foto 1 tiver 2 bolsos frontais no peito (esquerdo e direito), gere OBRIGATORIAMENTE OS 2 BOLSOS completos e visíveis (TERMINANTEMENTE PROIBIDO reduzir 2 bolsos para apenas 1 bolso!); só gere 1 bolso se a Foto 1 realmente tiver apenas 1 bolso.';
+    pocketRuleEn =
+      '[EXACT FRONT CHEST POCKET COUNT LOCK]: Strictly preserve the EXACT number of front chest pockets from Photo 1 — if Photo 1 has 2 chest pockets (left and right), you MUST render ALL 2 chest pockets clearly visible (STRICTLY FORBIDDEN to drop one pocket to 1 pocket!); render 1 pocket ONLY if Photo 1 actually has 1 pocket.';
+  }
+
+  let fabricRulePt = '';
+  let fabricRuleEn = '';
+  const explicitShirtFabricSource = stripStylingSuggestionClauses(
+    `${productName} ${fabricType} ${cleanedProductText} ${additionalInstructions}`
+  );
+  const userExplicitlyWroteJeans = /\b(jeans|denim)\b/i.test(explicitShirtFabricSource);
+
+  if (isShirtLike && isTacticalContext && isMale && !userExplicitlyWroteJeans) {
+    fabricRulePt =
+      '[TECIDO DA CAMISA TÁTICA — APARÊNCIA DE SARJA FOSCA (PROIBIDO TEXTURA JEANS/DENIM)]: A camisa tática anunciada da Foto 1 possui tecido estruturado com aparência de SARJA / BRIM tática fosca natural (trama diagonal fina fosca, sem aspecto de jeans), NÃO é jeans e NÃO é denim! Mesmo que a camisa seja azul escuro ou azul-marinho, é TERMINANTEMENTE PROIBIDO renderizar a camisa com trama grossa de jeans, lavagem denim desbotada ou pesponto de jeans — gere a camisa fielmente em sarja/tecido fosco liso da Foto 1.';
+    fabricRuleEn =
+      '[TACTICAL SHIRT FABRIC LOCK — MATTE SARJA / TWILL FINISH (NO JEANS/DENIM TEXTURE ON SHIRT)]: The advertised tactical shirt in Photo 1 has a matte structured SARJA / cotton twill tactical appearance (NOT denim and NOT blue jeans!). Even if the shirt is dark blue or navy, it is STRICTLY FORBIDDEN to give the shirt any denim weave, stonewash texture, or jeans topstitching (only use denim on the pants when specified, NEVER on the tactical shirt).';
+  }
+
+  const combinedPt = [pocketRulePt, fabricRulePt].filter(Boolean).join('\n');
+  const combinedEn = [pocketRuleEn, fabricRuleEn].filter(Boolean).join('\n');
+  return {
+    pocketRulePt,
+    pocketRuleEn,
+    fabricRulePt,
+    fabricRuleEn,
+    combinedPt,
+    combinedEn,
+  };
+}
+
 export function buildAnaMariaImagePrompt(
   form: AnaMariaFormState,
   scenarioRoom: AnaMariaRoomType = 'hall_espelho',
@@ -1534,6 +1628,16 @@ export function buildAnaMariaImagePrompt(
     form.productInfo,
     isTacticalHint
   );
+  const shirtPocketFabricLock = buildShirtPocketAndFabricLock({
+    productName: form.productName,
+    productInfo: form.productInfo,
+    fabricType: form.fabricType,
+    additionalInstructions: form.additionalInstructions,
+    influencer: form.influencer,
+    dressInspection,
+    complementaryType: complementaryInfo.type,
+    isTacticalHint,
+  });
   const { imageLengthRule, imageSlitRule } = buildDressLengthAndSlitDirectives(
     form.productName,
     form.additionalInstructions,
@@ -1781,7 +1885,7 @@ ${
 1. FOTO 1 (PRODUTO — PEÇA DE ROUPA COM FIDELIDADE 100% DE CIMA A BAIXO):
 - ${isMale ? 'Vestir o modelo' : 'Vestir a modelo'} com a roupa da Foto 1 com fidelidade absoluta 1:1 do topo até a barra inferior (mesma cor exata, mesmo padrão de estampa sem alterar os desenhos, mesma textura do tecido, mesmas linhas de costura, recortes, babados, pregas, caimento, formato da barra, comprimento exato da peça, decote/gola e mangas).
 - PROIBIÇÃO TOTAL DE ALTERAR COMPRIMENTO (NEM ALONGAR NEM ENCURTAR): O comprimento de qualquer roupa é sempre 100% definido pela foto de referência. É TERMINANTEMENTE PROIBIDO encurtar ou alongar a peça, cortar a parte de baixo, omitir bolsos/costuras ou modificar estampa/textura em qualquer parte da peça.
-${garmentTypeInstruction}${productInfoSpec.hasInfo ? `\n${productInfoSpec.promptBlockPt}` : ''}
+${garmentTypeInstruction}${shirtPocketFabricLock.combinedPt ? `\n- ${shirtPocketFabricLock.combinedPt}` : ''}${shirtPocketFabricLock.combinedEn ? `\n- ${shirtPocketFabricLock.combinedEn}` : ''}${productInfoSpec.hasInfo ? `\n${productInfoSpec.promptBlockPt}` : ''}
 ${shoePreserveLine}
 - REGRA CRÍTICA DE ISOLAMENTO TOTAL DA FOTO 1: Da Foto 1 (produto), extraia RIGOROSAMENTE apenas a peça de roupa e tecido. É TERMINANTEMENTE PROIBIDO copiar, mesclar ou misturar o rosto, a cabeça, o cabelo, a pele, tatuagens ou a pose da pessoa da Foto 1!${isThematicModel ? '' : ' A modelo gerada deve ter PELE 100% LIMPA, ZERO TATUAGENS em todo o corpo.'}
 ${noBagDirectivePt}${noBagDirectiveEn}
@@ -1800,7 +1904,7 @@ ${form.ultraRealism ? 'Qualidade fotográfica autêntica e crua sem filtros.' : 
 1. FOTO 1 (PRODUTO — PEÇA DE ROUPA COM FIDELIDADE 100% DE CIMA A BAIXO):
 - ${isMale ? 'Vestir o modelo' : 'Vestir a modelo'} com a roupa da Foto 1 com fidelidade absoluta 1:1 do topo até a barra inferior (mesma cor exata, mesmo padrão de estampa sem alterar os desenhos, mesma textura do tecido, mesmas linhas de costura, recortes, babados, pregas, caimento, formato da barra, comprimento exato da peça, decote, alças e mangas).
 - PROIBIÇÃO TOTAL DE ALTERAR COMPRIMENTO (NEM ALONGAR NEM ENCURTAR): O comprimento de qualquer roupa é sempre 100% definido pela foto de referência. É TERMINANTEMENTE PROIBIDO encurtar ou alongar a peça, comer ou cortar a parte de baixo da roupa, mudar o formato da barra, omitir costuras ou modificar a estampa/textura em qualquer parte da peça (nem na parte de cima nem na parte de baixo).
-${garmentTypeInstruction}${productInfoSpec.hasInfo ? `\n${productInfoSpec.promptBlockPt}` : ''}
+${garmentTypeInstruction}${shirtPocketFabricLock.combinedPt ? `\n- ${shirtPocketFabricLock.combinedPt}` : ''}${shirtPocketFabricLock.combinedEn ? `\n- ${shirtPocketFabricLock.combinedEn}` : ''}${productInfoSpec.hasInfo ? `\n${productInfoSpec.promptBlockPt}` : ''}
 - Calçado nos pés: ${shoeInfo.name} (${shoeInfo.description}), descartando qualquer tênis ou sapato original da Foto 2 caso os pés fiquem visíveis pelo comprimento original da peça (NUNCA encurte, suba ou alongue a barra da peça da Foto 1 para mostrar ou esconder os pés/calçado!).
 - REGRA CRÍTICA DE ISOLAMENTO TOTAL DA FOTO 1: Da Foto 1 (produto), use APENAS a peça de roupa e tecido. Ignore 100% o rosto, cabeça, corpo, tatuagens ou fundo da pessoa da Foto 1. PELE 100% LIMPA, ZERO TATUAGENS.
 ${noBagDirectivePt}${noBagDirectiveEn}
@@ -1864,7 +1968,7 @@ ${complementaryInfo.directiveTextEn}
 ## 8. FIDELIDADE ABSOLUTA E SOBERANA AO PRODUTO ANEXADO (1:1 DE CIMA A BAIXO — ZERO ALTERAÇÃO DE COSTURAS, ESTAMPA OU COMPRIMENTO)
 A foto da peça anexada pelo usuário é a referência soberana e inviolável da roupa (venda real TikTok Shop).
 Reproduza a roupa 1:1 com máxima fidelidade em TODA a sua extensão (tanto na parte superior quanto na parte inferior): mesma cor exata, tonalidade, mesmo padrão de estampa (mesmos motivos, escala e posição da estampa), mesma textura do tecido, modelagem, formato da saia e da barra, comprimento exato visual da peça sem encurtar nem alongar, decote, alças, mangas, rendas, transparências, linhas de costura, babados, pregas, botões e recortes.
-${imageLengthRule ? `${imageLengthRule}\n` : ''}${imageSlitRule ? `${imageSlitRule}\n` : ''}${productInfoSpec.hasInfo ? `${productInfoSpec.promptBlockPt}\n` : ''}É TERMINANTEMENTE PROIBIDO encurtar ou alongar a peça, comer/cortar a parte de baixo da roupa, alterar costuras, mudar a estampa ou modificar o formato ou comprimento da peça em qualquer parte dela.
+${imageLengthRule ? `${imageLengthRule}\n` : ''}${imageSlitRule ? `${imageSlitRule}\n` : ''}${shirtPocketFabricLock.combinedPt ? `${shirtPocketFabricLock.combinedPt}\n` : ''}${shirtPocketFabricLock.combinedEn ? `${shirtPocketFabricLock.combinedEn}\n` : ''}${productInfoSpec.hasInfo ? `${productInfoSpec.promptBlockPt}\n` : ''}É TERMINANTEMENTE PROIBIDO encurtar ou alongar a peça, comer/cortar a parte de baixo da roupa, alterar costuras, mudar a estampa ou modificar o formato ou comprimento da peça em qualquer parte dela.
 A roupa deve vestir anatomicamente o corpo ${isPlusSize ? 'genuinamente PLUS SIZE' : 'do(a) modelo'} sem jamais redesenhar ou descaracterizar o produto.`;
 
   return {
@@ -2048,13 +2152,22 @@ ${movementsBlock}
     `- Se não aparece o rosto (corte no queixo), mantenha sem mostrar o rosto sem a câmera inclinar ou subir.\n` +
     `- Se o rosto da modelo aparece (visível total ou parcialmente), continue com o mesmo rosto natural visível.`;
 
+  const videoPocketLock = buildShirtPocketAndFabricLock({
+    productName: params.productName,
+    productInfo: params.productInfo,
+    fabricType: params.fabricType,
+    additionalInstructions: params.additionalInstructions,
+    influencer: params.influencer,
+    dressInspection: params.dressInspection,
+  });
+
   const garmentFidelityBlock =
     `**FIDELIDADE ABSOLUTA DA PEÇA (1:1):**\n` +
     `A roupa da foto de referência é sagrada e imutável. TERMINANTEMENTE PROIBIDO modificar cor, estampa, tecido, modelagem, decote ou comprimento.${
       fabricSpec.hasInfo
         ? ` Tecido especificado da peça: ${fabricSpec.fabricSummaryLabel} (preservar textura, trama e caimento reais do tecido).`
         : ''
-    } Proibido inventar partes, botões, bolsos ou costuras inexistentes. A peça deve se manter 100% fiel à imagem em todos os frames e movimentos.`;
+    }${videoPocketLock.pocketRulePt ? ` ${videoPocketLock.pocketRulePt}` : ''} Proibido inventar partes, botões, bolsos ou costuras inexistentes. A peça deve se manter 100% fiel à imagem em todos os frames e movimentos.`;
 
   const identityBlock =
     `**PRESERVAÇÃO DE IDENTIDADE E CENÁRIO:**\n` +
@@ -2207,6 +2320,14 @@ Adapte toda a execução para o modelo masculino da imagem de referência, prese
       .replace(/Manter permanentemente o enquadramento rigoroso da base do queixo para baixo[^\n]*/gi, '')
       .replace(/- Não modificar o enquadramento para revelar o rosto ou lábios\./gi, '');
 
+    const videoFullPocketLock = buildShirtPocketAndFabricLock({
+      productName: params.productName,
+      productInfo: params.productInfo,
+      fabricType: params.fabricType,
+      additionalInstructions: params.additionalInstructions,
+      influencer: params.influencer,
+      dressInspection: params.dressInspection,
+    });
     const framingAndGarmentRule =
       `**PRESERVAÇÃO DO ENQUADRAMENTO E DA FOTO ORIGINAL:**\n` +
       `Manter rigorosamente o mesmo ângulo, enquadramento e perspectiva da foto de referência original durante toda a gravação:\n` +
@@ -2218,7 +2339,7 @@ Adapte toda a execução para o modelo masculino da imagem de referência, prese
         fabricSpec.hasInfo
           ? ` ${fabricSpec.compactLinePt} — preservar fielmente a textura real e o comportamento natural desse tecido nos movimentos.`
           : ''
-      } PROIBIDO inventar partes, botões, bolsos, zíperes ou costuras inexistentes. A peça deve se manter 100% fiel à imagem de referência em todos os frames e movimentos.\n\n`;
+      }${videoFullPocketLock.pocketRulePt ? ` ${videoFullPocketLock.pocketRulePt}` : ''} PROIBIDO inventar partes, botões, bolsos, zíperes ou costuras inexistentes. A peça deve se manter 100% fiel à imagem de referência em todos os frames e movimentos.\n\n`;
 
     const { videoSlitRule } = buildDressLengthAndSlitDirectives(
       params.productName,

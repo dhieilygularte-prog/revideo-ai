@@ -856,7 +856,7 @@ Retorne estritamente um JSON estruturado:
             : ` Pair with a harmonious feminine blouse/top in a STRICTLY CONTRASTING COLOR from the bottoms — NEVER the same or similar color as ${productRangeLabel}! If Reference Image ${modelIdx} shows a top in the same/similar color, actively RECOLOR the top to contrast cleanly.`
           : isExplicitTop3Img
           ? isMaleTacticalOpenAI
-            ? ` [MANDATORY MALE TACTICAL LOOK — FULL-LENGTH PLAIN LONG PANTS ONLY (NEVER SHORTS/BERMUDA)]: Dress the man in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; zero print, zero logo, zero text): if the tactical shirt in ${productRangeLabel} is GREEN or NAVY BLUE -> solid BROWN/CARAMEL/KHAKI/CREAM earth-brownish long pants; if BROWN/CARAMEL or ANY OTHER COLOR -> DARK NAVY BLUE DENIM JEANS. If Reference Image ${modelIdx} wears shorts or wrong-colored pants, REPLACE them with the exact long pants above!`
+            ? ` [MANDATORY MALE TACTICAL LOOK — FULL-LENGTH PLAIN LONG PANTS ONLY (NEVER SHORTS/BERMUDA)]: Dress the man in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; zero print, zero logo, zero text): if the tactical shirt in ${productRangeLabel} is GREEN, NAVY BLUE, or DARK BLUE -> solid BROWN/CARAMEL/KHAKI/CREAM earth-brownish long pants; if BROWN/CARAMEL or ANY OTHER COLOR -> DARK NAVY BLUE DENIM JEANS. If Reference Image ${modelIdx} wears shorts or wrong-colored pants, REPLACE them with the exact long pants above! CRITICAL SHIRT LOCK: Preserve 1:1 the EXACT number of front chest pockets from ${productRangeLabel} (if it has 2 chest pockets, BOTH left & right chest pockets MUST remain visible — NEVER reduce 2 pockets to 1 pocket!), and keep the shirt fabric in its matte structured SARJA/twill finish (NEVER render denim/jeans texture on the tactical shirt unless explicitly written in the product info).`
             : isMaleOpenAI
             ? ` [MANDATORY MALE LOOK — FULL-LENGTH PLAIN LONG PANTS ONLY (NEVER SHORTS/BERMUDA)]: Dress the man in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; zero print, zero logo, zero text): if the top in ${productRangeLabel} is brown, caramel, light, or light earth-toned -> DARK BLUE DENIM JEANS (or dark navy long pants); if the top is green, navy, black, dark grey, or other dark color -> solid BROWN or KHAKI long pants. If Reference Image ${modelIdx} wears shorts or wrong-colored pants, REPLACE them with the exact long pants above!`
             : ` Pair with harmonious feminine pants/jeans/skirt in a STRICTLY CONTRASTING COLOR from the top — NEVER the same or similar color as ${productRangeLabel} (even if Reference Image ${modelIdx} wears bottoms of that color, actively RECOLOR the bottoms to contrast cleanly).`
@@ -900,7 +900,7 @@ Retorne estritamente um JSON estruturado:
           ...(prompt
             .split('\n')
             .filter((line) =>
-              /(\[COMPRIMENTO REAL DETECTADO|PRESERVAÇÃO 1:1 INTEGRAL DO COMPRIMENTO|PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO|VESTIDO PURO SEM SHORTS|PURE DRESS ONLY|\[ASSIMETRIA OBRIGATÓRIA|\[CRITICAL ANTI-SYMMETRY|\[REGRA MANDATÓRIA|\[REGRA OBRIGATÓRIA DO CENÁRIO 24|\[TECIDO E INFORMAÇÕES REAIS DO PRODUTO|Especificações reais informadas|TECIDO IDENTIFICADO:|Detalhes estruturais obrigatórios:|REGRA CONTRA FOTO DE REFERÊNCIA|\[MANDATORY FABRIC TEXTURE|User product info:|Exact fabric\/material:|\[TECIDO E DETALHES|REGRA CRÍTICA DE COMPRIMENTO|ATENÇÃO À COR EXCLUSIVA|Calçado nos pés:|Calçado obrigatório nos pés|REGRA DE COR DO CALÇADO|COR CONTRASTANTE|PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY CONTRASTING|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA|VERDE MILITAR ESCURO|JEANS AZUL-MARINHO ESCURO|REGRA DE CONJUNTO COMPLETO|PROIBIDO BOLSAS|PRODUTO DA FOTO 1|PEÇA INFERIOR|PEÇA DE BAIXO|PEÇA DE CIMA|CALÇA JEANS|CALÇA COMPRIDA|CAMISETA PRETA LISA|CAMISETA BRANCA LISA|CAMISETA VERDE MILITAR ESCURO|MÃO FORA DO BOLSO)/i.test(
+              /(\[COMPRIMENTO REAL DETECTADO|PRESERVAÇÃO 1:1 INTEGRAL DO COMPRIMENTO|PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO|VESTIDO PURO SEM SHORTS|PURE DRESS ONLY|\[ASSIMETRIA OBRIGATÓRIA|\[CRITICAL ANTI-SYMMETRY|\[REGRA MANDATÓRIA|\[REGRA OBRIGATÓRIA DO CENÁRIO 24|\[TECIDO E INFORMAÇÕES REAIS DO PRODUTO|Especificações reais informadas|TECIDO IDENTIFICADO:|Detalhes estruturais obrigatórios:|REGRA CONTRA FOTO DE REFERÊNCIA|\[MANDATORY FABRIC TEXTURE|User product info:|Exact fabric\/material:|\[TECIDO E DETALHES|REGRA CRÍTICA DE COMPRIMENTO|ATENÇÃO À COR EXCLUSIVA|Calçado nos pés:|Calçado obrigatório nos pés|REGRA DE COR DO CALÇADO|COR CONTRASTANTE|PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY CONTRASTING|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA|VERDE MILITAR ESCURO|JEANS AZUL-MARINHO ESCURO|FIDELIDADE OBRIGATÓRIA DE 2 BOLSOS|MANDATORY 2 FRONT CHEST POCKETS|FIDELIDADE OBRIGATÓRIA DE APENAS 1 BOLSO|MANDATORY 1 FRONT CHEST POCKET|FIDELIDADE DE 0 BOLSOS|ZERO CHEST POCKETS|FIDELIDADE EXATA NA QUANTIDADE DE BOLSOS|EXACT FRONT CHEST POCKET COUNT|TECIDO DA CAMISA TÁTICA|TACTICAL SHIRT FABRIC LOCK|REGRA DE CONJUNTO COMPLETO|PROIBIDO BOLSAS|PRODUTO DA FOTO 1|PEÇA INFERIOR|PEÇA DE BAIXO|PEÇA DE CIMA|CALÇA JEANS|CALÇA COMPRIDA|CAMISETA PRETA LISA|CAMISETA BRANCA LISA|CAMISETA VERDE MILITAR ESCURO|MÃO FORA DO BOLSO)/i.test(
                 line
               )
             )
@@ -963,8 +963,8 @@ PHOTOGRAPHIC REALISM: ${isUltraRealismEnabled ? 'Authentic candid unedited real-
           );
         const forbiddenColorHints2Img = cleanPrompt
           .split('\n')
-          .filter((l) => /FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|PROIBIÇÃO ABSOLUTA DE MESMA COR|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA|COR PROIBIDA/i.test(l))
-          .slice(0, 5)
+          .filter((l) => /FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|PROIBIÇÃO ABSOLUTA DE MESMA COR|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA|COR PROIBIDA|FIDELIDADE OBRIGATÓRIA DE 2 BOLSOS|MANDATORY 2 FRONT CHEST POCKETS|FIDELIDADE OBRIGATÓRIA DE APENAS 1 BOLSO|MANDATORY 1 FRONT CHEST POCKET|FIDELIDADE EXATA NA QUANTIDADE DE BOLSOS|EXACT FRONT CHEST POCKET COUNT|TECIDO DA CAMISA TÁTICA|TACTICAL SHIRT FABRIC LOCK/i.test(l))
+          .slice(0, 7)
           .join(' ');
         if (isMaleOpenAI) {
           const userAskedHandInPocket2Img =
@@ -977,10 +977,10 @@ PHOTOGRAPHIC REALISM: ${isUltraRealismEnabled ? 'Authentic candid unedited real-
               : `Dress the man on top in a 100% PLAIN SOLID masculine t-shirt (ZERO print, ZERO graphics, ZERO logo, ZERO text) following exact contrast rules: if ${productRange} is BLACK -> plain solid WHITE t-shirt (never black-on-black); for ANY OTHER bottom color (brown, khaki, cream, beige, sand, caramel, green, camo, grey, blue, denim, etc.) -> plain solid BLACK t-shirt (NEVER white t-shirt with brown/khaki/cream/beige/sand/caramel bottoms!). If Reference Image 1 wears a shirt in the wrong color or with prints/logos, REPLACE/RECOLOR it cleanly. ${forbiddenColorHints2Img}`
             : isExplicitTop2Img
             ? isMaleTacticalOpenAI
-              ? `Dress the man on bottom in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; ZERO print, ZERO logo, ZERO text): if ${productRange} is GREEN or NAVY BLUE -> solid BROWN/CARAMEL/KHAKI/CREAM earth-brownish long pants; if BROWN/CARAMEL or ANY OTHER COLOR -> DARK NAVY BLUE DENIM JEANS. If Reference Image 1 wears shorts/bermuda or wrong-colored pants, REPLACE them cleanly. ${forbiddenColorHints2Img}`
+              ? `Dress the man on bottom in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; ZERO print, ZERO logo, ZERO text): if ${productRange} is GREEN, NAVY BLUE, or DARK BLUE -> solid BROWN/CARAMEL/KHAKI/CREAM earth-brownish long pants; if BROWN/CARAMEL or ANY OTHER COLOR -> DARK NAVY BLUE DENIM JEANS. If Reference Image 1 wears shorts/bermuda or wrong-colored pants, REPLACE them cleanly. CRITICAL SHIRT FIDELITY: Preserve 1:1 the EXACT number of front chest pockets in ${productRange} (if it has 2 chest pockets render BOTH left and right chest pockets — NEVER reduce 2 to 1 pocket; render 1 pocket ONLY if ${productRange} has 1 pocket!), and keep the tactical shirt in matte structured SARJA/twill finish (NEVER turn the tactical shirt into denim/jeans texture unless explicitly stated). ${forbiddenColorHints2Img}`
               : `Dress the man on bottom in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; ZERO print, ZERO logo, ZERO text) following exact contrast rules: if ${productRange} is brown, caramel, light, or light earth-toned -> DARK BLUE DENIM JEANS (or dark navy long pants); if ${productRange} is green, navy, black, dark grey, or dark -> solid BROWN or KHAKI long pants. If Reference Image 1 wears shorts/bermuda or wrong-colored pants, REPLACE them cleanly. ${forbiddenColorHints2Img}`
             : isMaleTacticalOpenAI
-            ? `Reproduce the exact advertised tactical garment 1:1 and follow mandatory male tactical contrast rules (black bottoms -> plain dark military army green basic t-shirt; all other bottoms -> plain black basic t-shirt, NEVER white shirt & NEVER tactical shirt on top; green/navy tactical shirt -> brown/caramel long pants; brown/caramel/any other shirt -> dark navy denim jeans, ALWAYS long pants never bermuda). ${forbiddenColorHints2Img}`
+            ? `Reproduce the exact advertised tactical garment 1:1 (exact chest pocket count and matte sarja/twill finish, never turning a shirt into denim) and follow mandatory male tactical contrast rules (black bottoms -> plain dark military army green basic t-shirt; all other bottoms -> plain black basic t-shirt, NEVER white shirt & NEVER tactical shirt on top; green/navy/dark-blue tactical shirt -> brown/caramel long pants; brown/caramel/any other shirt -> dark navy denim jeans, ALWAYS long pants never bermuda). ${forbiddenColorHints2Img}`
             : `Reproduce the exact advertised garment 1:1 and follow mandatory male look contrast rules (plain solid white t-shirt on black bottoms / plain solid black t-shirt on all other bottoms; plain solid full-length long pants — NEVER shorts/bermuda — when advertised piece is a top; zero print/logo/text on the created complementary piece). ${forbiddenColorHints2Img}`;
           const noPocketRule2Img =
             !isThematicOpenAI && !userAskedHandInPocket2Img
@@ -1081,11 +1081,11 @@ ${cleanPrompt}`;
           const forbiddenPromptOnly = cleanPrompt
             .split('\n')
             .filter((l) =>
-              /FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|PROIBIÇÃO ABSOLUTA DE MESMA COR|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA/i.test(
+              /FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|PROIBIÇÃO ABSOLUTA DE MESMA COR|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA|FIDELIDADE OBRIGATÓRIA DE 2 BOLSOS|MANDATORY 2 FRONT CHEST POCKETS|FIDELIDADE EXATA NA QUANTIDADE DE BOLSOS|EXACT FRONT CHEST POCKET COUNT|TECIDO DA CAMISA TÁTICA|TACTICAL SHIRT FABRIC LOCK/i.test(
                 l
               )
             )
-            .slice(0, 5)
+            .slice(0, 7)
             .join(' ');
           const promptOnlyContrastRule =
             !isConjuntoPromptOnly && !isDressContextOpenAI
@@ -1232,11 +1232,11 @@ Preserve fielmente qualquer logomarca, estampa ou acabamento original do calçad
           const forbiddenColorLinesEdit = (cleanPrompt || '')
             .split('\n')
             .filter((l) =>
-              /PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA|REGRA OBRIGATÓRIA ANTI-MESMA-COR|ATENÇÃO À COR EXCLUSIVA/i.test(
+              /PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA|REGRA OBRIGATÓRIA ANTI-MESMA-COR|ATENÇÃO À COR EXCLUSIVA|FIDELIDADE OBRIGATÓRIA DE 2 BOLSOS|MANDATORY 2 FRONT CHEST POCKETS|FIDELIDADE OBRIGATÓRIA DE APENAS 1 BOLSO|MANDATORY 1 FRONT CHEST POCKET|FIDELIDADE EXATA NA QUANTIDADE DE BOLSOS|EXACT FRONT CHEST POCKET COUNT|TECIDO DA CAMISA TÁTICA|TACTICAL SHIRT FABRIC LOCK/i.test(
                 l
               )
             )
-            .slice(0, 6)
+            .slice(0, 8)
             .join('\n');
 
           const complementaryRuleEdit = isDressGarment

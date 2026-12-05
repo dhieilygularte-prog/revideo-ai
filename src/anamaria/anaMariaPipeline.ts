@@ -556,6 +556,7 @@ export async function inspectDressAttributes(
       primaryColorPt?: string;
       primaryColorEn?: string;
       colorTone?: 'light' | 'dark' | 'vivid';
+      frontChestPocketCount?: 0 | 1 | 2 | null;
     }>('/api/anamaria-inspect-dress', { photoBase64: thumb, productName, productInfo: trimmedInfo, fabricType: trimmedFabric }, 0);
 
     if (res?.success) {
@@ -568,6 +569,12 @@ export async function inspectDressAttributes(
         primaryColorPt: res.primaryColorPt,
         primaryColorEn: res.primaryColorEn,
         colorTone: res.colorTone,
+        frontChestPocketCount:
+          res.frontChestPocketCount === 0 ||
+          res.frontChestPocketCount === 1 ||
+          res.frontChestPocketCount === 2
+            ? res.frontChestPocketCount
+            : null,
       };
       dressInspectionCache.set(cacheKey, inspection);
       return inspection;

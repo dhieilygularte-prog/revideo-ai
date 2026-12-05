@@ -121,6 +121,7 @@ export interface AnaMariaDressInspection {
   primaryColorPt?: string;
   primaryColorEn?: string;
   colorTone?: 'light' | 'dark' | 'vivid';
+  frontChestPocketCount?: 0 | 1 | 2 | null;
 }
 
 export interface AnaMariaGeneratedImageItem {
