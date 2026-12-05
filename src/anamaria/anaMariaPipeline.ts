@@ -1228,12 +1228,16 @@ async function executeColorImageGeneration(params: {
     activeInspection
   );
 
+  const isTacticalHint =
+    itemForm.thematicCategory === 'tatico' ||
+    Boolean(itemForm.selectedModelGalleryId?.includes('tatico'));
   const complementaryCheck = detectComplementaryGarment(
     itemForm.productName,
     itemForm.additionalInstructions,
     itemForm.influencer,
     activeInspection,
-    itemForm.productInfo
+    itemForm.productInfo,
+    isTacticalHint
   );
   const needsContrastOverride =
     activeMode !== 'pov' && complementaryCheck.type !== 'full_body';

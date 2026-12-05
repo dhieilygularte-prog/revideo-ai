@@ -576,6 +576,101 @@ interface ColorContrastRecommendation {
   suggestedEn: string;
 }
 
+function getMaleTacticalLookRule(
+  primaryColorPt: string = '',
+  primaryColorEn: string = '',
+  complementaryTarget: 'top' | 'bottom'
+): ColorContrastRecommendation {
+  const norm = `${primaryColorPt} ${primaryColorEn}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+  if (complementaryTarget === 'top') {
+    const isCamoBottom = /\b(camuflad[oa]|camouflage|camo|multicam)\b/.test(norm);
+    const isBlackBottom = /\b(preto|preta|black)\b/.test(norm) && !isCamoBottom && !/\b(cinza|grey|gray|grafite|chumbo)\b/.test(norm);
+
+    if (isBlackBottom) {
+      return {
+        forbiddenPt:
+          'preta, branca, camisa tática ou da mesma cor (NUNCA preto sobre preto e NÃO use camiseta branca)',
+        forbiddenEn:
+          'black, white, a tactical combat shirt, or same color (NEVER black-on-black and STRICTLY NO white t-shirt)',
+        suggestedPt:
+          'CAMISETA VERDE MILITAR ESCURO LISA (verde escuro, fechado, tipo exército; camiseta normal básica 100% lisa, NUNCA camisa tática, sem estampa, sem logotipo e sem texto)',
+        suggestedEn:
+          'a crisp plain solid DARK MILITARY ARMY GREEN basic casual t-shirt (deep dark closed army green; ordinary basic solid tee NEVER a tactical combat shirt; ZERO print, ZERO patches/pockets, ZERO logo, ZERO text)',
+      };
+    }
+
+    if (norm.length > 0) {
+      const colLabelPt = primaryColorPt || primaryColorEn;
+      const colLabelEn = primaryColorEn || primaryColorPt;
+      return {
+        forbiddenPt: `branca, ${colLabelPt}, camisa tática ou mesma cor da peça de baixo (PROIBIDO usar camiseta branca e NUNCA camisa tática)`,
+        forbiddenEn: `white, ${colLabelEn}, a tactical combat shirt, or same color as bottoms (STRICTLY NO white t-shirt and NEVER a tactical shirt on top)`,
+        suggestedPt:
+          'CAMISETA PRETA LISA (camiseta normal básica 100% lisa, NUNCA camisa tática, sem estampa, sem logotipo e sem texto)',
+        suggestedEn:
+          'a crisp plain solid BLACK basic casual t-shirt (ordinary basic solid black tee NEVER a tactical combat shirt; ZERO print, ZERO pockets/patches, ZERO logo, ZERO text)',
+      };
+    }
+
+    return {
+      forbiddenPt:
+        'camiseta branca, camisa tática ou peça na mesma cor da bermuda/calça tática',
+      forbiddenEn:
+        'white t-shirt, tactical combat shirt on top, or same color as the tactical bottoms',
+      suggestedPt:
+        'SE a bermuda/calça tática for PRETA -> CAMISETA VERDE MILITAR ESCURO LISA (verde escuro fechado tipo exército); se for VERDE, MARROM/CARAMELO (marrom, caramelo, caqui, cappuccino ou creme), CAMUFLADA, CINZA ou QUALQUER OUTRA COR -> CAMISETA PRETA LISA. Sempre camiseta normal básica 100% lisa (NUNCA camisa tática, sem estampa/logo/texto e NÃO use camiseta branca)',
+      suggestedEn:
+        'IF tactical shorts/pants are BLACK -> plain solid DARK MILITARY ARMY GREEN basic casual t-shirt (deep dark closed army green); if GREEN, BROWN/CARAMEL (brown/caramel/khaki/cappuccino/cream), CAMOUFLAGE, GREY, or ANY OTHER COLOR -> plain solid BLACK basic casual t-shirt. Always ordinary basic solid tee (NEVER a tactical combat shirt, NEVER white t-shirt, ZERO print/logo/text)',
+    };
+  }
+
+  // SE A PEÇA ENVIADA É CAMISA TÁTICA (complementaryTarget === 'bottom'):
+  // MARROM, CARAMELO, CAQUI, CAPPUCCINO e CREME são a MESMA COR ("marrom/caramelo").
+  const isGreenOrNavyShirt =
+    /\b(verde|green|militar|olive|oliva|musgo|menta|esmeralda|sage|azul[\s-]?marinho|marinho|navy|dark\s*blue)\b/.test(
+      norm
+    );
+  if (isGreenOrNavyShirt) {
+    return {
+      forbiddenPt:
+        'bermuda/shorts, nem calça verde, azul-marinho ou da mesma cor da camisa tática',
+      forbiddenEn:
+        'shorts/bermuda, nor green, navy, or same-color pants as the tactical shirt',
+      suggestedPt:
+        'CALÇA COMPRIDA MARROM/CARAMELO (tom marrom, caramelo, caqui, cappuccino ou creme bege-amarronzado; SEMPRE calça comprida, NUNCA bermuda; 100% lisa, sem estampa, sem logotipo e sem texto)',
+      suggestedEn:
+        'full-length solid BROWN/CARAMEL long pants (warm brown, caramel, khaki, cappuccino, or brownish cream tone — ALWAYS full-length long pants, NEVER shorts/bermuda; plain solid with ZERO print, ZERO logo, ZERO text)',
+    };
+  }
+
+  if (norm.length > 0) {
+    const colLabelPt = primaryColorPt || primaryColorEn;
+    const colLabelEn = primaryColorEn || primaryColorPt;
+    return {
+      forbiddenPt: `bermuda/shorts ou calça na mesma cor (${colLabelPt})`,
+      forbiddenEn: `shorts/bermuda or pants in the same color (${colLabelEn})`,
+      suggestedPt:
+        'CALÇA COMPRIDA JEANS AZUL-MARINHO ESCURO (SEMPRE calça comprida, NUNCA bermuda; 100% lisa, sem estampa, sem logotipo e sem texto)',
+      suggestedEn:
+        'full-length DARK NAVY BLUE DENIM JEANS (ALWAYS full-length long pants, NEVER shorts/bermuda; plain solid with ZERO print, ZERO logo, ZERO text)',
+    };
+  }
+
+  return {
+    forbiddenPt: 'bermuda/shorts ou calça da mesma cor da camisa tática',
+    forbiddenEn: 'shorts/bermuda or pants matching the tactical shirt color',
+    suggestedPt:
+      'SEMPRE CALÇA COMPRIDA (NUNCA bermuda), 100% lisa sem estampa/logo/texto: se a camisa tática for VERDE ou AZUL-MARINHO -> CALÇA COMPRIDA MARROM/CARAMELO (marrom, caramelo, caqui, cappuccino ou creme bege-amarronzado); se for MARROM/CARAMELO ou QUALQUER OUTRA COR -> CALÇA COMPRIDA JEANS AZUL-MARINHO ESCURO',
+    suggestedEn:
+      'ALWAYS full-length LONG PANTS (NEVER shorts/bermuda), plain solid with ZERO print/logo/text: if tactical shirt is GREEN or NAVY BLUE -> solid BROWN/CARAMEL long pants (brown/caramel/khaki/cappuccino/brownish-cream); if BROWN/CARAMEL or ANY OTHER COLOR -> DARK NAVY BLUE DENIM JEANS',
+  };
+}
+
 function getMaleExactLookRule(
   primaryColorPt: string = '',
   primaryColorEn: string = '',
@@ -604,7 +699,7 @@ function getMaleExactLookRule(
     }
 
     const isEarthLightBottom =
-      /\b(marrom|brown|caqui|khaki|creme|cream|bege|beige|areia|sand|caramelo|caramel|tan|terroso|cafe|marrom\s*claro|light\s*brown)\b/.test(
+      /\b(marrom|brown|caqui|khaki|creme|cream|cappuccino|bege|beige|areia|sand|caramelo|caramel|tan|terroso|cafe|marrom\s*claro|light\s*brown)\b/.test(
         norm
       );
     if (isEarthLightBottom) {
@@ -796,7 +891,7 @@ function getColorContrastRecommendation(
     };
   }
 
-  if (/\b(bege|beige|caqui|khaki|areia|sand|marrom|brown|caramelo|terracota|nude|cafe)\b/.test(norm)) {
+  if (/\b(bege|beige|caqui|khaki|areia|sand|marrom|brown|caramelo|caramel|cappuccino|terracota|nude|cafe)\b/.test(norm)) {
     return {
       forbiddenPt: 'qualquer tom parecido de bege, cáqui, areia, nude, marrom ou caramelo',
       forbiddenEn: 'ANY matching or similar beige, khaki, sand, tan, nude, caramel, or brown shade',
@@ -865,11 +960,18 @@ export function detectComplementaryGarment(
   additionalInstructions: string = '',
   influencer: AnaMariaInfluencer = 'Mulher',
   dressInspection?: AnaMariaDressInspection,
-  productInfo: string = ''
+  productInfo: string = '',
+  isTacticalHint = false
 ): ComplementaryGarmentInfo {
   const combined = `${productName} ${productInfo} ${additionalInstructions}`.toLowerCase();
   const nameLower = (productName || '').toLowerCase();
   const isMale = influencer === 'Homem';
+  const isMaleTactical =
+    isMale &&
+    (Boolean(isTacticalHint) ||
+      /\b(t[aá]tic[oa]s?|tactical|militar(?:es)?|rip\s*stop|camuflad[oa]|camouflage|operacional|combat|airsoft|ex[eé]rcito|multicam|cappuccino)\b/i.test(
+        `${productName} ${productInfo} ${additionalInstructions} ${dressInspection?.primaryColorPt || ''} ${dressInspection?.primaryColorEn || ''}`
+      ));
   const inspectedCat = dressInspection?.garmentCategory;
   const inspectedIsDress = inspectedCat === 'dress';
   const inspectedIsConjunto = inspectedCat === 'conjunto';
@@ -944,21 +1046,25 @@ export function detectComplementaryGarment(
   }
 
   if (isUpper && !isLower) {
-    const rec = getColorContrastRecommendation(primaryColorPt, primaryColorEn, colorTone, isMale, 'bottom');
+    const rec = isMaleTactical
+      ? getMaleTacticalLookRule(primaryColorPt, primaryColorEn, 'bottom')
+      : getColorContrastRecommendation(primaryColorPt, primaryColorEn, colorTone, isMale, 'bottom');
     const colorLabelPt = primaryColorPt ? ` (COR DETECTADA NA FOTO: ${primaryColorPt.toUpperCase()})` : '';
     const colorLabelEn = primaryColorEn ? ` (DETECTED GARMENT COLOR: ${primaryColorEn.toUpperCase()})` : '';
     const forbiddenRulePt = `PROIBIÇÃO ABSOLUTA DE MESMA COR NA PARTE DE BAIXO${colorLabelPt}: A parte de baixo complementar NUNCA pode ser ${rec.forbiddenPt}! Escolha obrigatoriamente uma cor diferente, contrastante e harmônica como ${rec.suggestedPt}. Mesmo que a foto base do(a) modelo esteja usando calça/bermuda em ${rec.forbiddenPt}, TROQUE A COR da parte de baixo imediatamente!`;
     const forbiddenRuleEn = `[FORBIDDEN COMPLEMENTARY COLOR — BOTTOM GARMENT]${colorLabelEn}: The complementary pants/shorts/skirt MUST NEVER be ${rec.forbiddenEn}! You MUST dress the model in a clearly different, contrasting harmonious color such as ${rec.suggestedEn}. Even if the reference model photo wears bottoms in ${rec.forbiddenEn}, you MUST RECOLOR/REPLACE the bottoms to contrast clearly with the top!`;
 
     if (isMale) {
+      const ruleTagPt = isMaleTactical ? 'REGRA TÁTICA MASCULINA' : 'REGRA OBRIGATÓRIA DE LOOK MASCULINO';
+      const ruleTagEn = isMaleTactical ? 'MANDATORY MALE TACTICAL LOOK RULE' : 'MANDATORY MALE LOOK RULE';
       return {
         type: 'upper_only',
         primaryColorPt,
         primaryColorEn,
-        forbiddenRulePt: `REGRA OBRIGATÓRIA DE LOOK MASCULINO (PEÇA DE CIMA 1:1 + CALÇA COMPRIDA LISA${colorLabelPt}):\n- A peça superior (${productName || 'camisa/camiseta'}) mantém EXATAMENTE a cor da Foto 1.\n- Embaixo vista OBRIGATORIAMENTE ${rec.suggestedPt}.\n- SEMPRE calça comprida (NUNCA bermuda!). A calça criada deve ser 100% lisa, sem estampa, sem logotipo e sem texto.\n- PROIBIDO usar ${rec.forbiddenPt}. Se a Foto 2 estiver de bermuda ou calça de outra cor, TROQUE obrigatoriamente pela calça comprida correta!`,
-        forbiddenRuleEn: `[MANDATORY MALE LOOK RULE — TOP 1:1 + PLAIN LONG PANTS]${colorLabelEn}: Dress the man in ${rec.suggestedEn}. STRICTLY full-length long pants ONLY (NEVER shorts/bermuda!), plain solid with ZERO print, ZERO logo, ZERO text. FORBIDDEN: ${rec.forbiddenEn}. If the base model in Photo 2 wears shorts or wrong-colored bottoms, REPLACE/RECOLOR them with the exact long pants above!`,
-        directiveTextPt: `[PEÇA DE CIMA 1:1 — GERAR PARTE DE BAIXO EM COR CONTRASTANTE]\nREGRA DE LOOK MASCULINO (PEÇA DE CIMA -> CALÇA COMPRIDA LISA CONTRASTANTE${colorLabelPt}):\nComo o produto anunciado é uma PEÇA DA PARTE DE CIMA masculina (${productName || 'camisa/camiseta'}), ela mantém EXATAMENTE a cor, estampa e detalhes da Foto 1 (1:1). Para a parte de baixo, gere OBRIGATORIAMENTE ${rec.suggestedPt} (sempre calça comprida, NUNCA bermuda; 100% lisa, sem estampa, sem logotipo e sem texto). Proibido usar ${rec.forbiddenPt}.`,
-        directiveTextEn: `[UPPER GARMENT 1:1 — GENERATE CONTRASTING BOTTOM]\n[MANDATORY MALE LOOK RULE — CONTRASTING LONG PANTS ONLY]: The advertised product is an upper garment (${productName || 'top/shirt'})${colorLabelEn}. Keep the upper garment 100% in its exact reference color, and dress the man in ${rec.suggestedEn}. ALWAYS full-length long pants (NEVER shorts/bermuda), plain solid with zero print/logo/text. FORBIDDEN: ${rec.forbiddenEn}.`,
+        forbiddenRulePt: `${ruleTagPt} (PEÇA DE CIMA 1:1 + CALÇA COMPRIDA LISA${colorLabelPt}):\n- A peça superior (${productName || 'camisa/camiseta'}) mantém EXATAMENTE a cor e o modelo da Foto 1.\n- Embaixo vista OBRIGATORIAMENTE ${rec.suggestedPt}.\n- SEMPRE calça comprida (NUNCA bermuda!). A calça criada deve ser 100% lisa, sem estampa, sem logotipo e sem texto.\n- PROIBIDO usar ${rec.forbiddenPt}. Se a Foto 2 estiver de bermuda ou calça de outra cor, TROQUE obrigatoriamente pela calça comprida correta!`,
+        forbiddenRuleEn: `[${ruleTagEn} — TOP 1:1 + PLAIN LONG PANTS]${colorLabelEn}: Dress the man in ${rec.suggestedEn}. STRICTLY full-length long pants ONLY (NEVER shorts/bermuda!), plain solid with ZERO print, ZERO logo, ZERO text. FORBIDDEN: ${rec.forbiddenEn}. If the base model in Photo 2 wears shorts or wrong-colored bottoms, REPLACE/RECOLOR them with the exact long pants above!`,
+        directiveTextPt: `[PEÇA DE CIMA 1:1 — GERAR PARTE DE BAIXO EM COR CONTRASTANTE]\n${ruleTagPt} (PEÇA DE CIMA -> CALÇA COMPRIDA LISA CONTRASTANTE${colorLabelPt}):\nComo o produto anunciado é uma PEÇA DA PARTE DE CIMA masculina (${productName || 'camisa/camiseta'}), ela mantém EXATAMENTE a cor, estampa e detalhes da Foto 1 (1:1). Para a parte de baixo, gere OBRIGATORIAMENTE ${rec.suggestedPt} (sempre calça comprida, NUNCA bermuda; 100% lisa, sem estampa, sem logotipo e sem texto). Proibido usar ${rec.forbiddenPt}.`,
+        directiveTextEn: `[UPPER GARMENT 1:1 — GENERATE CONTRASTING BOTTOM]\n[${ruleTagEn} — CONTRASTING LONG PANTS ONLY]: The advertised product is an upper garment (${productName || 'top/shirt'})${colorLabelEn}. Keep the upper garment 100% in its exact reference color, and dress the man in ${rec.suggestedEn}. ALWAYS full-length long pants (NEVER shorts/bermuda), plain solid with zero print/logo/text. FORBIDDEN: ${rec.forbiddenEn}.`,
       };
     }
     return {
@@ -973,21 +1079,25 @@ export function detectComplementaryGarment(
   }
 
   if (isLower && !isUpper) {
-    const rec = getColorContrastRecommendation(primaryColorPt, primaryColorEn, colorTone, isMale, 'top');
+    const rec = isMaleTactical
+      ? getMaleTacticalLookRule(primaryColorPt, primaryColorEn, 'top')
+      : getColorContrastRecommendation(primaryColorPt, primaryColorEn, colorTone, isMale, 'top');
     const colorLabelPt = primaryColorPt ? ` (COR DETECTADA NA FOTO: ${primaryColorPt.toUpperCase()})` : '';
     const colorLabelEn = primaryColorEn ? ` (DETECTED GARMENT COLOR: ${primaryColorEn.toUpperCase()})` : '';
     const forbiddenRulePt = `PROIBIÇÃO ABSOLUTA DE MESMA COR NA PARTE DE CIMA${colorLabelPt}: A camiseta/camisa/polo/blusa complementar NUNCA pode ser ${rec.forbiddenPt}! Escolha obrigatoriamente uma cor diferente, contrastante e harmônica como ${rec.suggestedPt}. Mesmo que o(a) modelo da Foto 2 esteja usando uma camisa/blusa em ${rec.forbiddenPt}, TROQUE E RECULOQUE a cor da camisa/blusa obrigatoriamente para que NUNCA fique na mesma cor da peça de baixo!`;
     const forbiddenRuleEn = `[FORBIDDEN COMPLEMENTARY COLOR — TOP GARMENT]${colorLabelEn}: The complementary shirt/t-shirt/polo/blouse MUST NEVER be ${rec.forbiddenEn}! You MUST dress the model in a clearly different, contrasting harmonious color such as ${rec.suggestedEn}. Even if the base model photo (Reference Model Image) already shows a shirt in ${rec.forbiddenEn}, you MUST RECOLOR/REPLACE the shirt so top and bottom NEVER have the same or similar color!`;
 
     if (isMale) {
+      const ruleTagPt = isMaleTactical ? 'REGRA TÁTICA MASCULINA' : 'REGRA OBRIGATÓRIA DE LOOK MASCULINO';
+      const ruleTagEn = isMaleTactical ? 'MANDATORY MALE TACTICAL LOOK RULE' : 'MANDATORY MALE LOOK RULE';
       return {
         type: 'lower_only',
         primaryColorPt,
         primaryColorEn,
-        forbiddenRulePt: `REGRA OBRIGATÓRIA DE LOOK MASCULINO (PEÇA DE BAIXO 1:1 + CAMISETA LISA${colorLabelPt}):\n- A peça inferior (${productName || 'bermuda/calça'}) mantém EXATAMENTE a cor da Foto 1.\n- Em cima vista OBRIGATORIAMENTE ${rec.suggestedPt}.\n- A camiseta criada deve ser 100% lisa, sem estampa, sem logotipo e sem texto.\n- PROIBIDO usar ${rec.forbiddenPt}. Se a Foto 2 estiver usando camiseta em cor errada, estampa ou logo, TROQUE obrigatoriamente pela camiseta lisa correta!`,
-        forbiddenRuleEn: `[MANDATORY MALE LOOK RULE — BOTTOMS 1:1 + PLAIN T-SHIRT]${colorLabelEn}: Dress the man on top in ${rec.suggestedEn}. The created t-shirt MUST be 100% plain solid with ZERO print, ZERO graphics, ZERO logo, and ZERO text. FORBIDDEN: ${rec.forbiddenEn}. If Photo 2 wears any wrong-colored, printed, or logo shirt, REPLACE/RECOLOR it strictly to this plain solid t-shirt!`,
-        directiveTextPt: `[PEÇA DE BAIXO 1:1 — GERAR PARTE DE CIMA EM COR CONTRASTANTE]\nREGRA DE LOOK MASCULINO (PEÇA DE BAIXO -> CAMISETA LISA CONTRASTANTE${colorLabelPt}):\nComo o produto anunciado é uma PEÇA DA PARTE DE BAIXO masculina (${productName || 'bermuda/calça'}), ela mantém EXATAMENTE a cor, modelagem e bolsos da Foto 1 (1:1). Para a parte de cima, vista OBRIGATORIAMENTE ${rec.suggestedPt} (100% lisa, sem estampa, sem logotipo e sem texto). Proibido: ${rec.forbiddenPt}.`,
-        directiveTextEn: `[LOWER GARMENT 1:1 — GENERATE CONTRASTING TOP]\n[MANDATORY MALE LOOK RULE — PLAIN CONTRASTING T-SHIRT]: The advertised product is a bottom garment (${productName || 'shorts/pants'})${colorLabelEn} in its exact reference color. Dress the man in ${rec.suggestedEn} (plain solid fabric, ZERO print, ZERO logo, ZERO text). FORBIDDEN: ${rec.forbiddenEn}.`,
+        forbiddenRulePt: `${ruleTagPt} (PEÇA DE BAIXO 1:1 + CAMISETA NORMAL LISA${colorLabelPt}):\n- A peça inferior (${productName || 'bermuda/calça'}) mantém EXATAMENTE a cor e o modelo da Foto 1.\n- Em cima vista OBRIGATORIAMENTE ${rec.suggestedPt}.\n- A camiseta criada deve ser 100% lisa, sem estampa, sem logotipo e sem texto.\n- PROIBIDO usar ${rec.forbiddenPt}. Se a Foto 2 estiver usando camiseta em cor errada, estampa ou camisa tática, TROQUE obrigatoriamente pela camiseta normal lisa correta!`,
+        forbiddenRuleEn: `[${ruleTagEn} — BOTTOMS 1:1 + PLAIN T-SHIRT]${colorLabelEn}: Dress the man on top in ${rec.suggestedEn}. The created t-shirt MUST be 100% plain solid with ZERO print, ZERO graphics, ZERO logo, and ZERO text. FORBIDDEN: ${rec.forbiddenEn}. If Photo 2 wears any wrong-colored, printed, or logo shirt, REPLACE/RECOLOR it strictly to this plain solid t-shirt!`,
+        directiveTextPt: `[PEÇA DE BAIXO 1:1 — GERAR PARTE DE CIMA EM COR CONTRASTANTE]\n${ruleTagPt} (PEÇA DE BAIXO -> CAMISETA NORMAL LISA CONTRASTANTE${colorLabelPt}):\nComo o produto anunciado é uma PEÇA DA PARTE DE BAIXO masculina (${productName || 'bermuda/calça'}), ela mantém EXATAMENTE a cor, modelagem e bolsos da Foto 1 (1:1). Para a parte de cima, vista OBRIGATORIAMENTE ${rec.suggestedPt} (100% lisa, sem estampa, sem logotipo e sem texto). Proibido: ${rec.forbiddenPt}.`,
+        directiveTextEn: `[LOWER GARMENT 1:1 — GENERATE CONTRASTING TOP]\n[${ruleTagEn} — PLAIN CONTRASTING T-SHIRT]: The advertised product is a bottom garment (${productName || 'shorts/pants'})${colorLabelEn} in its exact reference color. Dress the man in ${rec.suggestedEn} (plain solid fabric, ZERO print, ZERO logo, ZERO text). FORBIDDEN: ${rec.forbiddenEn}.`,
       };
     }
     return {
@@ -1011,19 +1121,25 @@ export function detectComplementaryGarment(
     };
   }
 
-  const autoRec = getColorContrastRecommendation(primaryColorPt, primaryColorEn, colorTone, isMale, 'top');
+  const autoRec = isMaleTactical
+    ? getMaleTacticalLookRule(primaryColorPt, primaryColorEn, 'top')
+    : getColorContrastRecommendation(primaryColorPt, primaryColorEn, colorTone, isMale, 'top');
   const autoColorPt = primaryColorPt ? ` (cor detectada na peça: ${primaryColorPt.toUpperCase()})` : '';
   const autoColorEn = primaryColorEn ? ` (detected garment color: ${primaryColorEn.toUpperCase()})` : '';
   if (isMale) {
-    const autoBottomRec = getMaleExactLookRule(primaryColorPt, primaryColorEn, colorTone, 'bottom');
+    const autoBottomRec = isMaleTactical
+      ? getMaleTacticalLookRule(primaryColorPt, primaryColorEn, 'bottom')
+      : getMaleExactLookRule(primaryColorPt, primaryColorEn, colorTone, 'bottom');
+    const autoTagPt = isMaleTactical ? 'REGRA TÁTICA MASCULINA' : 'REGRA OBRIGATÓRIA DE LOOK MASCULINO';
+    const autoTagEn = isMaleTactical ? 'MANDATORY MALE TACTICAL LOOK RULE' : 'MANDATORY MALE LOOK RULE';
     return {
       type: 'auto',
       primaryColorPt,
       primaryColorEn,
-      forbiddenRulePt: `REGRA OBRIGATÓRIA DE LOOK MASCULINO${autoColorPt}: Se for peça de baixo (bermuda/calça) -> use ${autoRec.suggestedPt}. Se for peça de cima (camisa/camiseta) -> use ${autoBottomRec.suggestedPt}. Peça criada 100% lisa, sem estampa, sem logotipo e sem texto.`,
-      forbiddenRuleEn: `[MANDATORY MALE LOOK COLOR RULE]${autoColorEn}: If bottom piece -> ${autoRec.suggestedEn}. If upper piece -> ${autoBottomRec.suggestedEn}. Created piece MUST be plain solid with zero print, zero logo, zero text.`,
-      directiveTextPt: `REGRA OBRIGATÓRIA DE LOOK MASCULINO (PROIBIDO MESMA COR E PEÇA CRIADA 100% LISA SEM ESTAMPA/LOGO/TEXTO):\nReproduza a peça da Foto 1 na sua cor exata de referência (se for conjunto, reproduza ambas as peças). Se for peça avulsa de baixo (bermuda ou calça)${autoColorPt}: vista ${autoRec.suggestedPt}. Se for peça avulsa de cima (camisa ou camiseta)${autoColorPt}: vista ${autoBottomRec.suggestedPt}. Se a Foto 2 já usar cor errada ou estampa/bermuda indevida na peça complementar, TROQUE obrigatoriamente.`,
-      directiveTextEn: `[MANDATORY MALE LOOK RULE — STRICT CONTRAST & PLAIN SOLID COMPLEMENTARY PIECE]: Keep the advertised product in Photo 1 in its exact reference color. If standalone bottoms${autoColorEn}: pair with ${autoRec.suggestedEn}. If standalone top${autoColorEn}: pair with ${autoBottomRec.suggestedEn}. Always plain solid complementary garment with zero print, zero logo, zero text.`,
+      forbiddenRulePt: `${autoTagPt}${autoColorPt}: Se for peça de baixo (bermuda/calça) -> use ${autoRec.suggestedPt}. Se for peça de cima (camisa/camiseta) -> use ${autoBottomRec.suggestedPt}. Peça criada 100% lisa, sem estampa, sem logotipo e sem texto.`,
+      forbiddenRuleEn: `[${autoTagEn}]${autoColorEn}: If bottom piece -> ${autoRec.suggestedEn}. If upper piece -> ${autoBottomRec.suggestedEn}. Created piece MUST be plain solid with zero print, zero logo, zero text.`,
+      directiveTextPt: `${autoTagPt} (PROIBIDO MESMA COR E PEÇA CRIADA 100% LISA SEM ESTAMPA/LOGO/TEXTO):\nReproduza a peça da Foto 1 na sua cor exata de referência (se for conjunto, reproduza ambas as peças). Se for peça avulsa de baixo (bermuda ou calça)${autoColorPt}: vista ${autoRec.suggestedPt}. Se for peça avulsa de cima (camisa ou camiseta)${autoColorPt}: vista ${autoBottomRec.suggestedPt}. Se a Foto 2 já usar cor errada ou estampa/bermuda indevida na peça complementar, TROQUE obrigatoriamente.`,
+      directiveTextEn: `[${autoTagEn} — STRICT CONTRAST & PLAIN SOLID COMPLEMENTARY PIECE]: Keep the advertised product in Photo 1 in its exact reference color. If standalone bottoms${autoColorEn}: pair with ${autoRec.suggestedEn}. If standalone top${autoColorEn}: pair with ${autoBottomRec.suggestedEn}. Always plain solid complementary garment with zero print, zero logo, zero text.`,
     };
   }
   return {
@@ -1407,12 +1523,16 @@ export function buildAnaMariaImagePrompt(
   const noBagDirectiveEn = !isBag
     ? '\nMANDATORY CONSTRAINT: NO BAGS, NO PURSES, NO HANDBAGS. The model must NOT wear, hold, or carry any handbag, purse, tote bag, shoulder bag, backpack, clutch or crossbody bag. Both hands and shoulders 100% free of bags.'
     : '';
+  const isTacticalHint =
+    form.thematicCategory === 'tatico' ||
+    Boolean(form.selectedModelGalleryId?.includes('tatico'));
   const complementaryInfo = detectComplementaryGarment(
     form.productName,
     form.additionalInstructions,
     form.influencer,
     dressInspection,
-    form.productInfo
+    form.productInfo,
+    isTacticalHint
   );
   const { imageLengthRule, imageSlitRule } = buildDressLengthAndSlitDirectives(
     form.productName,

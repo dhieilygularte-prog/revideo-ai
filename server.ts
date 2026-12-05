@@ -1026,7 +1026,7 @@ app.post('/api/anamaria-inspect-dress', async (req, res) => {
       : `data:image/jpeg;base64,${photoBase64}`;
 
     const infoSpec = analyzeAnaMariaProductInfo(productInfo, fabricType);
-    const dressCacheKey = `dress_v5:${productName || ''}:${infoSpec.cleanedText.slice(0, 120)}:${fabricType.slice(0, 60)}:${cleanUrl.slice(0, 64)}:${cleanUrl.slice(-64)}:${cleanUrl.length}`;
+    const dressCacheKey = `dress_v6:${productName || ''}:${infoSpec.cleanedText.slice(0, 120)}:${fabricType.slice(0, 60)}:${cleanUrl.slice(0, 64)}:${cleanUrl.slice(-64)}:${cleanUrl.length}`;
     if (!(globalThis as any).__anaMariaVisionCache) {
       (globalThis as any).__anaMariaVisionCache = createBoundedMap<string, any>(200);
     }
@@ -1108,8 +1108,8 @@ app.post('/api/anamaria-inspect-dress', async (req, res) => {
    - Otherwise set "hasSingleSideSlit": false and "slitLegWearer": "none" (or "both" if double slit).
 3. Built-in shorts check ("hasBuiltInShorts"):
    - Set "hasBuiltInShorts": true ONLY if built-in matching inner shorts / skort shorts are clearly visible under a dress/skirt or through the slit; otherwise false.
-4. "primaryColorPt": predominant main color/pattern name of the advertised product in Portuguese (concise exact match from: "preto", "branco", "off-white", "verde", "verde militar", "camuflado", "marrom", "marrom claro", "caramelo", "caqui", "creme", "bege", "areia", "cinza", "cinza claro", "cinza escuro", "azul marinho", "azul jeans", "azul", "vermelho", "vinho", "amarelo", "laranja", "rosa", "roxo"). If it has a camouflage print, respond "camuflado". If a model is wearing multiple items, report ONLY the color of the advertised piece (${productName || 'main featured garment'}).
-5. "primaryColorEn": exact English color name matching primaryColorPt (e.g. "black", "white", "off-white", "green", "olive green", "camouflage", "brown", "light brown", "caramel", "khaki", "cream", "beige", "sand", "grey", "light grey", "dark grey", "navy blue", "blue denim", "blue", "red", "burgundy", "yellow", "orange", "pink", "purple").
+4. "primaryColorPt": predominant main color/pattern name of the advertised product in Portuguese (concise exact match from: "preto", "branco", "off-white", "verde", "verde militar", "camuflado", "marrom", "marrom claro", "caramelo", "caqui", "cappuccino", "creme", "bege", "areia", "cinza", "cinza claro", "cinza escuro", "azul marinho", "azul jeans", "azul", "vermelho", "vinho", "amarelo", "laranja", "rosa", "roxo"). If it has a camouflage print, respond "camuflado". If a model is wearing multiple items, report ONLY the color of the advertised piece (${productName || 'main featured garment'}).
+5. "primaryColorEn": exact English color name matching primaryColorPt (e.g. "black", "white", "off-white", "green", "olive green", "camouflage", "brown", "light brown", "caramel", "khaki", "cappuccino", "cream", "beige", "sand", "grey", "light grey", "dark grey", "navy blue", "blue denim", "blue", "red", "burgundy", "yellow", "orange", "pink", "purple").
 6. "colorTone": "light" (white, off-white, cream, light beige, khaki, sand, camel/caramel, light brown, pastel, light grey, light denim), "dark" (black, navy, charcoal, dark brown, dark green, burgundy, dark denim, camouflage), or "vivid" (bright red, bright green, royal blue, yellow, orange, hot pink).
 
 Respond ONLY valid JSON:
@@ -2000,14 +2000,21 @@ async function generateImageWithSeedream(params: {
       ? '- [REGRA OBRIGATÓRIA — MÃO FORA DO BOLSO]: Mesmo que a Foto 2 mostre uma mão no bolso, NÃO gere a mão dentro do bolso! Uma mão segura normalmente o celular e a OUTRA mão fica 100% FORA de qualquer bolso, relaxada naturalmente ao lado do corpo/coxa com os dedos visíveis.\n'
       : '';
 
+  const isMaleTacticalSeedream =
+    isMaleSeedream &&
+    (String(params.selectedModelGalleryId || '').includes('tatico') ||
+      /\b(t[aá]tic[oa]s?|tactical|militar(?:es)?|rip\s*stop|camuflad[oa]|camouflage|operacional|combat|airsoft|ex[eé]rcito|multicam|cappuccino)\b/i.test(
+        `${params.prompt || ''} ${params.additionalInstructions || ''} ${params.productInfo || ''} ${params.fabricType || ''}`
+      ));
+
   const forbiddenColorHintsSeedream = (params.prompt || '')
     .split('\n')
     .filter((l) =>
-      /PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA OBRIGATÓRIA ANTI-MESMA-COR|ATENÇÃO À COR EXCLUSIVA/i.test(
+      /PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA|ATENÇÃO À COR EXCLUSIVA/i.test(
         l
       )
     )
-    .slice(0, 4)
+    .slice(0, 5)
     .join(' ');
 
   const clothingDirectiveSeedream = isDressOrOnePieceSeedream
@@ -2015,9 +2022,13 @@ async function generateImageWithSeedream(params: {
     : isFullSetSeedream
     ? `[CONJUNTO COMPLETO 1:1]: Reproduza AMBAS as peças (parte de cima e parte de baixo) da Foto 1 com 100% fidelidade de cor, tecido e modelagem, vestindo ${isMaleSeedream ? 'o modelo masculino' : 'a modelo'} sem trocar nenhuma das duas peças.\n`
     : isUpperPieceSeedream
-    ? isMaleSeedream
+    ? isMaleTacticalSeedream
+      ? `[CAMISA TÁTICA MASCULINA 1:1 + CALÇA COMPRIDA LISA OBRIGATÓRIA (NUNCA BERMUDA)]: Mantenha a camisa/peça superior da Foto 1 na EXATA cor e modelo. Embaixo vista SEMPRE CALÇA COMPRIDA masculina (NUNCA bermuda), 100% LISA (sem estampa, logotipo ou texto): se a camisa for VERDE ou AZUL-MARINHO -> CALÇA MARROM/CARAMELO (marrom, caramelo, caqui, cappuccino ou creme bege-amarronzado); se for MARROM/CARAMELO (marrom, caramelo, caqui, cappuccino, creme) ou QUALQUER OUTRA COR -> CALÇA JEANS AZUL-MARINHO ESCURO. Troque bermuda/cor errada da Foto 2. ${forbiddenColorHintsSeedream}\n`
+      : isMaleSeedream
       ? `[PEÇA DE CIMA MASCULINA 1:1 + CALÇA COMPRIDA LISA CONTRASTANTE (NUNCA BERMUDA)]: Mantenha a peça superior da Foto 1 na EXATA cor da foto. Embaixo vista SEMPRE CALÇA COMPRIDA masculina (NUNCA bermuda), 100% LISA (sem estampa, sem logotipo e sem texto): se a peça de cima for marrom, caramelo, clara ou tom terroso claro (caqui, creme, bege, areia) -> calça comprida JEANS AZUL ESCURO (ou azul-marinho escuro); se for verde ou azul-marinho ou escura (preta, cinza escuro etc.) -> calça comprida MARROM ou CAQUI. Se a Foto 2 já tiver outra cor embaixo ou bermuda, TROQUE obrigatoriamente pela calça comprida correta. ${forbiddenColorHintsSeedream}\n`
       : `[PEÇA DE CIMA 1:1 + BAIXO CONTRASTANTE OBRIGATÓRIO]: Mantenha a peça superior idêntica à Foto 1 e vista calça/saia feminina de cor harmônica CLARAMENTE CONTRASTANTE (TERMINANTEMENTE PROIBIDO usar a mesma cor ou tom parecido na parte de cima e de baixo; se a Foto 2 já usar cor igual ou parecida embaixo, TROQUE a cor de baixo para contrastar). ${forbiddenColorHintsSeedream}\n`
+    : isMaleTacticalSeedream
+    ? `[BERMUDA/CALÇA TÁTICA MASCULINA 1:1 + CAMISETA NORMAL LISA (NUNCA CAMISA TÁTICA E NUNCA BRANCA)]: Mantenha a bermuda/calça tática da Foto 1 na EXATA cor e modelo. Em cima vista SEMPRE uma CAMISETA normal 100% LISA (gola redonda simples, NUNCA camisa tática; sem estampa, sem logotipo, sem texto e PROIBIDO camiseta branca): se a bermuda/calça for PRETA -> CAMISETA VERDE MILITAR ESCURO lisa (verde escuro fechado tipo exército); se for VERDE, MARROM/CARAMELO (marrom, caramelo, caqui, cappuccino, creme), CAMUFLADA, CINZA ou QUALQUER OUTRA COR -> CAMISETA PRETA lisa. Troque qualquer camisa tática/estampa/cor errada da Foto 2. ${forbiddenColorHintsSeedream}\n`
     : isMaleSeedream
     ? `[PEÇA DE BAIXO MASCULINA 1:1 + CAMISETA LISA CONTRASTANTE]: Mantenha a peça inferior da Foto 1 na EXATA cor da foto. Em cima vista uma CAMISETA masculina 100% LISA (sem estampa, sem logotipo e sem texto): se a calça/bermuda da Foto 1 for PRETA -> camiseta BRANCA lisa (nunca preta sobre preta); para TODAS as outras cores (marrom, caqui, creme, bege, areia, caramelo, verde, camuflada, cinza, azul, jeans etc.) -> camiseta PRETA lisa (NUNCA use camiseta branca com peça de baixo marrom, caqui, creme ou caramelo!). Se a Foto 2 já usar camiseta em cor errada ou com estampa/logo, TROQUE obrigatoriamente para a camiseta lisa da cor correta. ${forbiddenColorHintsSeedream}\n`
     : `[PEÇA DE BAIXO 1:1 + CIMA CONTRASTANTE OBRIGATÓRIO]: Mantenha a peça inferior idêntica à Foto 1 e vista blusa/top feminina de cor harmônica CLARAMENTE CONTRASTANTE (TERMINANTEMENTE PROIBIDO usar a mesma cor ou tom parecido na parte de cima e de baixo; se a Foto 2 já usar uma blusa da mesma cor da Foto 1, TROQUE obrigatoriamente a cor da blusa para contrastar). ${forbiddenColorHintsSeedream}\n`;

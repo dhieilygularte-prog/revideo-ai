@@ -727,6 +727,12 @@ Retorne estritamente um JSON estruturado:
         /\bhomem adulto\b|\bhomem idoso\b|\binfluenciador\b|\bMESMO HOMEM DA FOTO 2\b|\bMODELO MASCULINO\b|\bpeça superior masculina\b|\bpeça da parte de baixo masculina\b/i.test(
           cleanPrompt
         );
+      const isMaleTacticalOpenAI =
+        isMaleOpenAI &&
+        (Boolean(selectedModelGalleryId && String(selectedModelGalleryId).includes('tatico')) ||
+          /\b(t[aá]tic[oa]s?|tactical|militar(?:es)?|rip\s*stop|camuflad[oa]|camouflage|operacional|combat|airsoft|ex[eé]rcito|multicam|cappuccino)\b/i.test(
+            `${productType || ''} ${additionalInstructions || ''} ${cleanPrompt || ''}`
+          ));
       const allowsFaceOpenAI =
         presentationMode === 'com_rosto' ||
         Boolean(
@@ -843,16 +849,20 @@ Retorne estritamente um JSON estruturado:
         const complement3ImgRule = isConjunto3ImgOpenAI
           ? ` Reproduce BOTH top and bottom pieces of the matching set 1:1 from ${productRangeLabel}.`
           : isExplicitBottom3Img
-          ? isMaleOpenAI
+          ? isMaleTacticalOpenAI
+            ? ` [MANDATORY MALE TACTICAL LOOK — ORDINARY PLAIN T-SHIRT ON TOP (NEVER WHITE, NEVER TACTICAL SHIRT)]: Dress the man in an ordinary basic 100% PLAIN SOLID masculine t-shirt (ZERO print, ZERO pockets, ZERO velcro/patches, ZERO logo, ZERO text — NEVER a tactical combat shirt, and NEVER a white t-shirt): if bottoms in ${productRangeLabel} are BLACK -> plain solid DARK MILITARY ARMY GREEN t-shirt (deep dark closed army green); for GREEN, BROWN/CARAMEL/KHAKI/CAPPUCCINO/CREAM, CAMOUFLAGE, GREY, or ANY OTHER COLOR -> plain solid BLACK t-shirt. If Reference Image ${modelIdx} wears a white/wrong-colored shirt, printed shirt, or tactical shirt, REPLACE/RECOLOR it cleanly.`
+            : isMaleOpenAI
             ? ` [MANDATORY MALE LOOK — PLAIN SOLID T-SHIRT ON TOP]: Dress the man in a 100% PLAIN SOLID masculine t-shirt (ZERO print, ZERO graphics, ZERO logo, ZERO text): if bottoms in ${productRangeLabel} are BLACK -> plain solid WHITE t-shirt (never black-on-black); for ANY OTHER bottom color (brown, khaki, cream, caramel, beige, sand, green, camo, grey, blue, denim, etc.) -> plain solid BLACK t-shirt (NEVER white t-shirt with brown, khaki, cream, beige, sand, or caramel bottoms!). If Reference Image ${modelIdx} wears any wrong-colored, printed, or logo shirt, REPLACE/RECOLOR it cleanly.`
             : ` Pair with a harmonious feminine blouse/top in a STRICTLY CONTRASTING COLOR from the bottoms — NEVER the same or similar color as ${productRangeLabel}! If Reference Image ${modelIdx} shows a top in the same/similar color, actively RECOLOR the top to contrast cleanly.`
           : isExplicitTop3Img
-          ? isMaleOpenAI
+          ? isMaleTacticalOpenAI
+            ? ` [MANDATORY MALE TACTICAL LOOK — FULL-LENGTH PLAIN LONG PANTS ONLY (NEVER SHORTS/BERMUDA)]: Dress the man in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; zero print, zero logo, zero text): if the tactical shirt in ${productRangeLabel} is GREEN or NAVY BLUE -> solid BROWN/CARAMEL/KHAKI/CREAM earth-brownish long pants; if BROWN/CARAMEL or ANY OTHER COLOR -> DARK NAVY BLUE DENIM JEANS. If Reference Image ${modelIdx} wears shorts or wrong-colored pants, REPLACE them with the exact long pants above!`
+            : isMaleOpenAI
             ? ` [MANDATORY MALE LOOK — FULL-LENGTH PLAIN LONG PANTS ONLY (NEVER SHORTS/BERMUDA)]: Dress the man in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; zero print, zero logo, zero text): if the top in ${productRangeLabel} is brown, caramel, light, or light earth-toned -> DARK BLUE DENIM JEANS (or dark navy long pants); if the top is green, navy, black, dark grey, or other dark color -> solid BROWN or KHAKI long pants. If Reference Image ${modelIdx} wears shorts or wrong-colored pants, REPLACE them with the exact long pants above!`
             : ` Pair with harmonious feminine pants/jeans/skirt in a STRICTLY CONTRASTING COLOR from the top — NEVER the same or similar color as ${productRangeLabel} (even if Reference Image ${modelIdx} wears bottoms of that color, actively RECOLOR the bottoms to contrast cleanly).`
           : !isDressContextOpenAI
           ? isMaleOpenAI
-            ? ` Follow mandatory male look contrast rules (plain solid t-shirt on top if bottoms, or plain solid full-length long pants — never bermuda — if top; zero print/logo/text on the created complementary piece).`
+            ? ` Follow mandatory male look contrast rules (ordinary plain solid t-shirt on top if bottoms, or plain solid full-length long pants — never bermuda — if top; zero print/logo/text on the created complementary piece).`
             : ` Pair any complementary top or bottom in a STRICTLY CONTRASTING harmonious color (NEVER same or similar color between top and bottom; always recolor if it matches ${productRangeLabel}).`
           : '';
 
@@ -890,7 +900,7 @@ Retorne estritamente um JSON estruturado:
           ...(prompt
             .split('\n')
             .filter((line) =>
-              /(\[COMPRIMENTO REAL DETECTADO|PRESERVAÇÃO 1:1 INTEGRAL DO COMPRIMENTO|PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO|VESTIDO PURO SEM SHORTS|PURE DRESS ONLY|\[ASSIMETRIA OBRIGATÓRIA|\[CRITICAL ANTI-SYMMETRY|\[REGRA MANDATÓRIA|\[REGRA OBRIGATÓRIA DO CENÁRIO 24|\[TECIDO E INFORMAÇÕES REAIS DO PRODUTO|Especificações reais informadas|TECIDO IDENTIFICADO:|Detalhes estruturais obrigatórios:|REGRA CONTRA FOTO DE REFERÊNCIA|\[MANDATORY FABRIC TEXTURE|User product info:|Exact fabric\/material:|\[TECIDO E DETALHES|REGRA CRÍTICA DE COMPRIMENTO|ATENÇÃO À COR EXCLUSIVA|Calçado nos pés:|Calçado obrigatório nos pés|REGRA DE COR DO CALÇADO|COR CONTRASTANTE|PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY CONTRASTING|MANDATORY MALE LOOK|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA DE CONJUNTO COMPLETO|PROIBIDO BOLSAS|PRODUTO DA FOTO 1|PEÇA INFERIOR|PEÇA DE BAIXO|PEÇA DE CIMA|CALÇA JEANS|CALÇA COMPRIDA|CAMISETA PRETA LISA|CAMISETA BRANCA LISA|MÃO FORA DO BOLSO)/i.test(
+              /(\[COMPRIMENTO REAL DETECTADO|PRESERVAÇÃO 1:1 INTEGRAL DO COMPRIMENTO|PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO|VESTIDO PURO SEM SHORTS|PURE DRESS ONLY|\[ASSIMETRIA OBRIGATÓRIA|\[CRITICAL ANTI-SYMMETRY|\[REGRA MANDATÓRIA|\[REGRA OBRIGATÓRIA DO CENÁRIO 24|\[TECIDO E INFORMAÇÕES REAIS DO PRODUTO|Especificações reais informadas|TECIDO IDENTIFICADO:|Detalhes estruturais obrigatórios:|REGRA CONTRA FOTO DE REFERÊNCIA|\[MANDATORY FABRIC TEXTURE|User product info:|Exact fabric\/material:|\[TECIDO E DETALHES|REGRA CRÍTICA DE COMPRIMENTO|ATENÇÃO À COR EXCLUSIVA|Calçado nos pés:|Calçado obrigatório nos pés|REGRA DE COR DO CALÇADO|COR CONTRASTANTE|PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY CONTRASTING|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA|VERDE MILITAR ESCURO|JEANS AZUL-MARINHO ESCURO|REGRA DE CONJUNTO COMPLETO|PROIBIDO BOLSAS|PRODUTO DA FOTO 1|PEÇA INFERIOR|PEÇA DE BAIXO|PEÇA DE CIMA|CALÇA JEANS|CALÇA COMPRIDA|CAMISETA PRETA LISA|CAMISETA BRANCA LISA|CAMISETA VERDE MILITAR ESCURO|MÃO FORA DO BOLSO)/i.test(
                 line
               )
             )
@@ -953,8 +963,8 @@ PHOTOGRAPHIC REALISM: ${isUltraRealismEnabled ? 'Authentic candid unedited real-
           );
         const forbiddenColorHints2Img = cleanPrompt
           .split('\n')
-          .filter((l) => /FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|PROIBIÇÃO ABSOLUTA DE MESMA COR|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|COR PROIBIDA/i.test(l))
-          .slice(0, 4)
+          .filter((l) => /FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|PROIBIÇÃO ABSOLUTA DE MESMA COR|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA|COR PROIBIDA/i.test(l))
+          .slice(0, 5)
           .join(' ');
         if (isMaleOpenAI) {
           const userAskedHandInPocket2Img =
@@ -962,9 +972,15 @@ PHOTOGRAPHIC REALISM: ${isUltraRealismEnabled ? 'Authentic candid unedited real-
           const contrastRuleMale = isConjunto2Img
             ? `Reproduce BOTH top and bottom pieces of the matching set 1:1 as shown in ${productRange} in their exact reference colors and details.`
             : isExplicitBottom2Img
-            ? `Dress the man on top in a 100% PLAIN SOLID masculine t-shirt (ZERO print, ZERO graphics, ZERO logo, ZERO text) following exact contrast rules: if ${productRange} is BLACK -> plain solid WHITE t-shirt (never black-on-black); for ANY OTHER bottom color (brown, khaki, cream, beige, sand, caramel, green, camo, grey, blue, denim, etc.) -> plain solid BLACK t-shirt (NEVER white t-shirt with brown/khaki/cream/beige/sand/caramel bottoms!). If Reference Image 1 wears a shirt in the wrong color or with prints/logos, REPLACE/RECOLOR it cleanly. ${forbiddenColorHints2Img}`
+            ? isMaleTacticalOpenAI
+              ? `Dress the man on top in an ordinary basic 100% PLAIN SOLID masculine t-shirt (ZERO print, ZERO graphics, ZERO pockets, ZERO patches, ZERO logo, ZERO text — NEVER a tactical shirt, and NEVER a white t-shirt): if ${productRange} is BLACK -> plain solid DARK MILITARY ARMY GREEN t-shirt (deep dark closed army green); for GREEN, BROWN/CARAMEL/KHAKI/CAPPUCCINO/CREAM, CAMOUFLAGE, GREY, or ANY OTHER COLOR -> plain solid BLACK t-shirt. If Reference Image 1 wears a white/wrong-colored shirt, printed shirt, or tactical shirt, REPLACE/RECOLOR it cleanly. ${forbiddenColorHints2Img}`
+              : `Dress the man on top in a 100% PLAIN SOLID masculine t-shirt (ZERO print, ZERO graphics, ZERO logo, ZERO text) following exact contrast rules: if ${productRange} is BLACK -> plain solid WHITE t-shirt (never black-on-black); for ANY OTHER bottom color (brown, khaki, cream, beige, sand, caramel, green, camo, grey, blue, denim, etc.) -> plain solid BLACK t-shirt (NEVER white t-shirt with brown/khaki/cream/beige/sand/caramel bottoms!). If Reference Image 1 wears a shirt in the wrong color or with prints/logos, REPLACE/RECOLOR it cleanly. ${forbiddenColorHints2Img}`
             : isExplicitTop2Img
-            ? `Dress the man on bottom in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; ZERO print, ZERO logo, ZERO text) following exact contrast rules: if ${productRange} is brown, caramel, light, or light earth-toned -> DARK BLUE DENIM JEANS (or dark navy long pants); if ${productRange} is green, navy, black, dark grey, or dark -> solid BROWN or KHAKI long pants. If Reference Image 1 wears shorts/bermuda or wrong-colored pants, REPLACE them cleanly. ${forbiddenColorHints2Img}`
+            ? isMaleTacticalOpenAI
+              ? `Dress the man on bottom in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; ZERO print, ZERO logo, ZERO text): if ${productRange} is GREEN or NAVY BLUE -> solid BROWN/CARAMEL/KHAKI/CREAM earth-brownish long pants; if BROWN/CARAMEL or ANY OTHER COLOR -> DARK NAVY BLUE DENIM JEANS. If Reference Image 1 wears shorts/bermuda or wrong-colored pants, REPLACE them cleanly. ${forbiddenColorHints2Img}`
+              : `Dress the man on bottom in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; ZERO print, ZERO logo, ZERO text) following exact contrast rules: if ${productRange} is brown, caramel, light, or light earth-toned -> DARK BLUE DENIM JEANS (or dark navy long pants); if ${productRange} is green, navy, black, dark grey, or dark -> solid BROWN or KHAKI long pants. If Reference Image 1 wears shorts/bermuda or wrong-colored pants, REPLACE them cleanly. ${forbiddenColorHints2Img}`
+            : isMaleTacticalOpenAI
+            ? `Reproduce the exact advertised tactical garment 1:1 and follow mandatory male tactical contrast rules (black bottoms -> plain dark military army green basic t-shirt; all other bottoms -> plain black basic t-shirt, NEVER white shirt & NEVER tactical shirt on top; green/navy tactical shirt -> brown/caramel long pants; brown/caramel/any other shirt -> dark navy denim jeans, ALWAYS long pants never bermuda). ${forbiddenColorHints2Img}`
             : `Reproduce the exact advertised garment 1:1 and follow mandatory male look contrast rules (plain solid white t-shirt on black bottoms / plain solid black t-shirt on all other bottoms; plain solid full-length long pants — NEVER shorts/bermuda — when advertised piece is a top; zero print/logo/text on the created complementary piece). ${forbiddenColorHints2Img}`;
           const noPocketRule2Img =
             !isThematicOpenAI && !userAskedHandInPocket2Img
@@ -1065,15 +1081,17 @@ ${cleanPrompt}`;
           const forbiddenPromptOnly = cleanPrompt
             .split('\n')
             .filter((l) =>
-              /FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|PROIBIÇÃO ABSOLUTA DE MESMA COR|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO/i.test(
+              /FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|PROIBIÇÃO ABSOLUTA DE MESMA COR|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA/i.test(
                 l
               )
             )
-            .slice(0, 4)
+            .slice(0, 5)
             .join(' ');
           const promptOnlyContrastRule =
             !isConjuntoPromptOnly && !isDressContextOpenAI
-              ? isMaleOpenAI
+              ? isMaleTacticalOpenAI
+                ? `\n- MANDATORY MALE TACTICAL LOOK CONTRAST LOCK: If Reference Image 2+ is tactical bottoms -> pair with an ordinary basic 100% plain solid DARK MILITARY ARMY GREEN t-shirt (if bottoms are BLACK) or plain solid BLACK t-shirt (for ALL other colors; NEVER white t-shirt and NEVER a tactical combat shirt on top). If Reference Image 2+ is a tactical shirt -> pair ALWAYS with full-length plain solid LONG PANTS (NEVER bermuda; brown/caramel long pants for green/navy shirts; dark navy denim jeans for brown/caramel or any other shirt). Zero print/logo/text on the created complementary piece. ${forbiddenPromptOnly}`
+                : isMaleOpenAI
                 ? `\n- MANDATORY MALE LOOK CONTRAST LOCK: If Reference Image 2+ is a standalone bottom piece -> pair with a 100% plain solid WHITE t-shirt (if bottoms are BLACK) or plain solid BLACK t-shirt (for ALL other colors; never white shirt with brown/khaki/cream/caramel bottoms). If Reference Image 2+ is a standalone top piece -> pair ALWAYS with full-length plain solid LONG PANTS (NEVER bermuda/shorts; dark blue denim jeans for brown/caramel/light/earth tops; brown or khaki long pants for green/navy/dark tops). Zero print/logo/text on the created complementary piece. ${forbiddenPromptOnly}`
                 : `\n- COMPLEMENTARY PIECE COLOR CONTRAST LOCK: If Reference Image 2+ is a standalone top or bottom piece, ANY complementary top/bottom worn to complete the outfit MUST be in a STRICTLY CONTRASTING harmonious color (NEVER the same or similar color between top and bottom). ${forbiddenPromptOnly}`
               : '';
@@ -1214,11 +1232,11 @@ Preserve fielmente qualquer logomarca, estampa ou acabamento original do calçad
           const forbiddenColorLinesEdit = (cleanPrompt || '')
             .split('\n')
             .filter((l) =>
-              /PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA OBRIGATÓRIA ANTI-MESMA-COR|ATENÇÃO À COR EXCLUSIVA/i.test(
+              /PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|MANDATORY MALE TACTICAL|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA TÁTICA MASCULINA|REGRA OBRIGATÓRIA ANTI-MESMA-COR|ATENÇÃO À COR EXCLUSIVA/i.test(
                 l
               )
             )
-            .slice(0, 5)
+            .slice(0, 6)
             .join('\n');
 
           const complementaryRuleEdit = isDressGarment
@@ -1226,11 +1244,15 @@ Preserve fielmente qualquer logomarca, estampa ou acabamento original do calçad
             : isFullSetEdit
             ? 'Como o produto é um CONJUNTO COMPLETO, reproduza AMBAS as peças (parte de cima e parte de baixo) com 100% fidelidade às cores da referência de produto.'
             : isExplicitBottomEdit
-            ? isMaleOpenAI
+            ? isMaleTacticalOpenAI
+              ? `Como o produto é uma BERMUDA ou CALÇA TÁTICA MASCULINA (${productType}), reproduza a peça inferior 1:1 na nova cor da referência e vista na parte de cima SEMPRE uma CAMISETA normal 100% LISA (gola redonda básica, NUNCA camisa tática; sem estampa, sem logotipo, sem texto e PROIBIDO usar camiseta branca!): SE a nova peça de baixo for PRETA -> CAMISETA VERDE MILITAR ESCURO LISA (verde escuro fechado tipo exército); se for VERDE, MARROM/CARAMELO (marrom, caramelo, caqui, cappuccino ou creme), CAMUFLADA, CINZA ou QUALQUER OUTRA COR -> CAMISETA PRETA LISA. ATENÇÃO CRÍTICA: Se a camiseta da imagem 1 base estiver na cor errada (ex.: branca ou preta sobre preta) ou for camisa tática/estampada, TROQUE pela camiseta normal lisa exata da regra!`
+              : isMaleOpenAI
               ? `Como o produto é uma PEÇA DA PARTE DE BAIXO MASCULINA (${productType}), reproduza a peça inferior 1:1 na nova cor da referência e vista na parte de cima uma CAMISETA 100% LISA (sem estampa, sem logotipo e sem texto): SE a nova peça de baixo for PRETA -> CAMISETA BRANCA LISA (nunca preta sobre preta); para TODAS as outras cores (marrom, caqui, creme, bege, areia, caramelo, verde, camuflada, cinza, azul, jeans etc.) -> CAMISETA PRETA LISA (NUNCA branca com marrom/caqui/creme/bege/caramelo!). ATENÇÃO CRÍTICA: Se a camiseta da imagem 1 base estiver na cor errada para esta nova variação ou tiver estampa/logo, TROQUE a camiseta pela cor exata da regra!`
               : `Como o produto é uma PEÇA DA PARTE DE BAIXO (${productType}), reproduza a parte de baixo 1:1 na nova cor da referência e vista na parte de cima uma blusa/top feminina OBRIGATORIAMENTE EM COR CONTRASTANTE E HARMÔNICA (JAMAIS na mesma cor ou tom parecido com a nova cor da peça de baixo!). ATENÇÃO CRÍTICA: Se a blusa que já aparecia na imagem 1 base for da MESMA COR ou tom parecido com a nova cor desta peça de baixo, TROQUE também a cor da blusa para uma cor contrastante diferente!`
             : isExplicitTopEdit
-            ? isMaleOpenAI
+            ? isMaleTacticalOpenAI
+              ? `Como o produto é uma CAMISA TÁTICA MASCULINA (${productType}), reproduza a peça superior 1:1 na nova cor da referência e vista na parte de baixo SEMPRE uma CALÇA COMPRIDA 100% LISA (NUNCA bermuda; sem estampa, sem logotipo e sem texto): se a camisa for VERDE ou AZUL-MARINHO -> CALÇA COMPRIDA MARROM/CARAMELO (marrom, caramelo, caqui, cappuccino ou creme bege-amarronzado); se for MARROM/CARAMELO ou QUALQUER OUTRA COR -> CALÇA COMPRIDA JEANS AZUL-MARINHO ESCURO. TROQUE a calça da imagem base se necessário!`
+              : isMaleOpenAI
               ? `Como o produto é uma PEÇA DA PARTE DE CIMA MASCULINA (${productType}), reproduza a peça superior 1:1 na nova cor da referência e vista na parte de baixo SEMPRE uma CALÇA COMPRIDA 100% LISA (NUNCA bermuda; sem estampa, sem logotipo e sem texto): se a peça de cima for marrom, caramelo, clara ou terrosa clara -> CALÇA COMPRIDA JEANS AZUL ESCURO (ou azul-marinho escuro); se for verde, azul-marinho, preta, cinza escura ou escura -> CALÇA COMPRIDA MARROM ou CAQUI. TROQUE a calça da imagem base se necessário!`
               : `Como o produto é uma PEÇA DA PARTE DE CIMA (${productType}), reproduza a parte de cima 1:1 na nova cor da referência e vista na parte de baixo uma calça/saia feminina OBRIGATORIAMENTE EM COR CONTRASTANTE E HARMÔNICA (JAMAIS na mesma cor ou tom parecido com a nova cor da peça de cima!). ATENÇÃO CRÍTICA: Se a calça que já aparecia na imagem 1 base for da MESMA COR ou tom parecido com a nova cor desta peça de cima, TROQUE também a cor da calça para uma cor contrastante diferente!`
             : 'Se for peça de cima e baixo separadas, mantenha OBRIGATORIAMENTE cores claramente CONTRASTANTES entre a parte de cima e a parte de baixo (nunca mesma cor; troque a cor da peça complementar da base se coincidir com a nova cor do produto).';
