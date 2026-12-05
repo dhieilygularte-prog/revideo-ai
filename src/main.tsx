@@ -1,9 +1,12 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
-import { registerJpegServiceWorker } from './utils/jpegDisplayUrl';
 
-registerJpegServiceWorker();
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then((regs) => {
+    regs.forEach((r) => r.unregister().catch(() => {}));
+  }).catch(() => {});
+}
 
 // Trata automaticamente atualizações de versão em produção quando novos deploys substituem chunks em cache
 window.addEventListener('vite:preloadError', (event) => {

@@ -1,5 +1,5 @@
 import { X, Download } from 'lucide-react';
-import { JpegSafeImage, resolveJpegDisplayUrl } from '../utils/jpegDisplayUrl';
+import { ensureHighResAnaMariaBlob } from '../anamaria/anaMariaZipExporter';
 
 interface ImageViewerModalProps {
   isOpen: boolean;
@@ -17,13 +17,26 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
   if (!isOpen || !imageUrl) return null;
 
   const handleDownload = async () => {
-    const resolvedUrl = await resolveJpegDisplayUrl(imageUrl, title);
-    const a = document.createElement('a');
-    a.href = resolvedUrl || imageUrl;
-    a.download = `${title.toLowerCase().replace(/[^a-z0-9_-]+/g, '_')}_9x16.jpg`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    const cleanTitle = title.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'imagem_gerada';
+    try {
+      const blob = await ensureHighResAnaMariaBlob(imageUrl, 1080, 1920);
+      const ext = blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : 'jpg';
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `${cleanTitle}_9x16.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+    } catch {
+      const a = document.createElement('a');
+      a.href = imageUrl;
+      a.download = `${cleanTitle}_9x16.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
   };
 
   return (
@@ -37,13 +50,12 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
         </button>
 
         <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl p-2 w-full">
-          <div className="aspect-[9/16] w-full rounded-2xl overflow-hidden bg-black relative">
-            <JpegSafeImage
-              src={imageUrl}
-              filenameHint={title}
-              alt={title}
-              className="w-full h-full object-contain"
-            />
+          <div
+            onClick={handleDownload}
+            title="Clique na imagem para baixar em JPEG"
+            className="aspect-[9/16] w-full rounded-2xl overflow-hidden bg-black relative cursor-pointer"
+          >
+            <img src={imageUrl} alt={title} className="w-full h-full object-contain" />
           </div>
 
           <div className="p-4 flex items-center justify-between">

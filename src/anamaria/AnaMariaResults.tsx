@@ -54,7 +54,6 @@ import {
 import { resolveKlingFixedVideoPrompt } from './anaMariaPrompts';
 import { getMasterPromptById } from './masterPromptsData';
 import { getThematicCategoryLabel } from './thematicGalleryData';
-import { JpegSafeImage } from '../utils/jpegDisplayUrl';
 import { VideoFidelityAuditor } from '../produtos2/VideoFidelityAuditor';
 import { AIProfile } from '../config/aiProfiles';
 
@@ -1095,9 +1094,8 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
                   }`}
                 >
                   <div className="relative aspect-[9/16] w-full rounded-lg overflow-hidden bg-black">
-                    <JpegSafeImage
+                    <img
                       src={imgItem.imageUrl}
-                      filenameHint={`${result.productName || 'Peca'}-${imgItem.colorName || 'img'}`}
                       alt={`${result.productName || 'Peça'} - ${imgItem.colorName}`}
                       className="w-full h-full object-cover"
                     />
@@ -1223,13 +1221,28 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
               )}
             </div>
 
-            {/* Imagem Vertical 9:16 */}
-            <div className="relative aspect-[9/16] w-full rounded-xl overflow-hidden bg-black flex items-center justify-center">
-              <JpegSafeImage
+            {/* Imagem Vertical 9:16 (toda a imagem funciona como botão de download JPEG) */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={handleDownloadImage}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleDownloadImage();
+                }
+              }}
+              title={
+                activeImageItem.use2K ?? result.use2K
+                  ? 'Clique na imagem para baixar em JPEG 2K (1440x2560)'
+                  : 'Clique na imagem para baixar em JPEG (1080x1920)'
+              }
+              className="relative aspect-[9/16] w-full rounded-xl overflow-hidden bg-black flex items-center justify-center cursor-pointer"
+            >
+              <img
                 src={activeImageItem.imageUrl}
-                filenameHint={`${result.productName || 'Peca'}-${activeImageItem.colorName || 'Principal'}`}
                 alt={`Modo Ana Maria - ${result.productName || 'Peça de Vestuário'}`}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover select-none"
               />
 
               {/* Bolinha de Fidelidade sobre a Visualização Maior (apenas para visualização do usuário, não sai na imagem baixada) */}
@@ -1255,12 +1268,13 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
               {/* Botão de Ampliar / Zoom */}
               <button
                 type="button"
-                onClick={() =>
+                onClick={(e) => {
+                  e.stopPropagation();
                   onOpenPreviewModal(
                     activeImageItem.imageUrl,
                     `Modo Ana Maria - ${result.productName || 'Peça de Vestuário'}`
-                  )
-                }
+                  );
+                }}
                 className="absolute top-3 right-3 p-2 rounded-xl bg-black/70 hover:bg-black/90 text-white backdrop-blur-md border border-white/20 transition-all cursor-pointer shadow-lg group-hover:scale-105"
                 title="Ampliar Imagem"
               >
@@ -1269,7 +1283,7 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
 
               {/* Badge de Motor no Topo Esquerdo */}
               <div
-                className={`absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-zinc-950/85 backdrop-blur-md border text-[10px] font-bold uppercase ${
+                className={`absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-zinc-950/85 backdrop-blur-md border text-[10px] font-bold uppercase pointer-events-none ${
                   isAmetista
                     ? 'border-purple-400/50 text-[#d4ff59]'
                     : 'border-orange-500/45 text-orange-300'
@@ -1281,7 +1295,10 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
               {/* Botão Circular de Baixar Imagem (Padrão 1 Download no canto inferior direito do Modo Produtos 2.0) */}
               <button
                 type="button"
-                onClick={handleDownloadImage}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDownloadImage();
+                }}
                 className={`absolute bottom-3 right-3 px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-xl ${
                   hasDownloadedImageOnce || downloadedImage
                     ? 'bg-sky-500 hover:bg-sky-400 text-white border border-sky-300 ring-2 ring-sky-300/60'
@@ -1291,8 +1308,8 @@ export const AnaMariaResults: React.FC<AnaMariaResultsProps> = ({
                 }`}
                 title={
                   activeImageItem.use2K ?? result.use2K
-                    ? 'Baixar Imagem em 2K (1440x2560 pixels)'
-                    : 'Baixar Imagem em 1080x1920 pixels'
+                    ? 'Baixar Imagem em JPEG 2K (1440x2560 pixels)'
+                    : 'Baixar Imagem em JPEG (1080x1920 pixels)'
                 }
               >
                 <span className="w-4 h-4 rounded-full bg-white text-slate-950 font-black text-[10px] flex items-center justify-center shadow">
