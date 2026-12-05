@@ -113,11 +113,14 @@ export interface AnaMariaColorGroup {
 }
 
 export interface AnaMariaDressInspection {
-  garmentCategory?: 'dress' | 'upper' | 'lower' | 'sleepwear' | 'fitness' | 'other';
+  garmentCategory?: 'dress' | 'upper' | 'lower' | 'sleepwear' | 'fitness' | 'conjunto' | 'other';
   lengthCategory: 'curto' | 'midi' | 'longo' | 'unknown';
   hasSingleSideSlit: boolean;
   slitLegWearer: 'left' | 'right' | 'both' | 'center' | 'none';
   hasBuiltInShorts?: boolean;
+  primaryColorPt?: string;
+  primaryColorEn?: string;
+  colorTone?: 'light' | 'dark' | 'vivid';
 }
 
 export interface AnaMariaGeneratedImageItem {

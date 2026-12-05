@@ -12,6 +12,7 @@ import {
   buildAnaMariaImagePrompt,
   buildAnaMariaVideoPrompt,
   buildAnaMariaConciseVideoPrompt,
+  detectComplementaryGarment,
   AnaMariaRoomType,
 } from './anaMariaPrompts';
 import {
@@ -527,17 +528,19 @@ export async function inspectDressAttributes(
   const trimmedName = (productName || '').trim();
   const trimmedInfo = (productInfo || '').trim();
   const trimmedFabric = (fabricType || '').trim();
-  // Se o usuário já informou explicitamente uma peça que não é vestido (ex.: blusa, calça, bolsa), evita gastar chamada e tokens de visão
-  const isExplicitlyNotDress =
+  // Pula apenas se o produto for claramente calçado ou bolsa (acessórios que não precisam de inspeção de cor/categoria de roupa)
+  const isAccessoryOnly =
     trimmedName.length > 0 &&
-    /\b(blusa|blusinha|camisa|camiseta|t-shirt|tee|cropped|top|regata|body|tric[oô]|su[eê]ter|cardigan|jaqueta|casaco|blazer|cal[cç]a|jeans|short|shorts|bermuda|saia|legging|bolsa|sapato|sand[aá]lia|t[eê]nis|bota|conjunto|academia|fitness|cinta|modeladora|pijama|camisola|babydoll|baby\s*doll|biqu[ií]ni|mai[oô])\b/i.test(
+    /\b(bolsa|mochila|carteira|sapato|sand[aá]lia|t[eê]nis|bota|coturno|chinelo|tamanco|rasteirinha|sapatilha|scarpin)\b/i.test(
       trimmedName
     ) &&
-    !/\b(vestido|vestidos|dress|dresses|chemise|tubinho|macaquinho|macac[aã]o)\b/i.test(trimmedName);
+    !/\b(vestido|blusa|camisa|camiseta|bermuda|cal[cç]a|short|shorts|saia|conjunto|macac[aã]o)\b/i.test(
+      trimmedName
+    );
 
-  if (isExplicitlyNotDress) return undefined;
+  if (isAccessoryOnly) return undefined;
 
-  const cacheKey = `${photo.slice(0, 64)}_${photo.slice(-64)}_${photo.length}_${trimmedName.toLowerCase()}_${trimmedInfo.slice(0, 120).toLowerCase()}_${trimmedFabric.toLowerCase()}`;
+  const cacheKey = `v2_${photo.slice(0, 64)}_${photo.slice(-64)}_${photo.length}_${trimmedName.toLowerCase()}_${trimmedInfo.slice(0, 120).toLowerCase()}_${trimmedFabric.toLowerCase()}`;
   const cached = dressInspectionCache.get(cacheKey);
   if (cached) return cached;
 
@@ -550,21 +553,27 @@ export async function inspectDressAttributes(
       hasSingleSideSlit?: boolean;
       slitLegWearer?: AnaMariaDressInspection['slitLegWearer'];
       hasBuiltInShorts?: boolean;
+      primaryColorPt?: string;
+      primaryColorEn?: string;
+      colorTone?: 'light' | 'dark' | 'vivid';
     }>('/api/anamaria-inspect-dress', { photoBase64: thumb, productName, productInfo: trimmedInfo, fabricType: trimmedFabric }, 0);
 
     if (res?.success) {
       const inspection: AnaMariaDressInspection = {
-        garmentCategory: res.garmentCategory || 'dress',
+        garmentCategory: res.garmentCategory || 'other',
         lengthCategory: res.lengthCategory || 'unknown',
         hasSingleSideSlit: Boolean(res.hasSingleSideSlit),
         slitLegWearer: res.slitLegWearer || 'none',
         hasBuiltInShorts: Boolean(res.hasBuiltInShorts),
+        primaryColorPt: res.primaryColorPt,
+        primaryColorEn: res.primaryColorEn,
+        colorTone: res.colorTone,
       };
       dressInspectionCache.set(cacheKey, inspection);
       return inspection;
     }
   } catch (err) {
-    console.warn('Falha ao inspecionar comprimento/fenda do vestido:', err);
+    console.warn('Falha ao inspecionar atributos/cor da peça:', err);
   }
   return undefined;
 }
@@ -1179,30 +1188,74 @@ async function executeColorImageGeneration(params: {
   const activeMode = itemForm.presentationMode || 'mirror_selfie';
   const payloadSource = overrideModelScenarioSource || itemForm.modelScenarioSource || 'model';
 
+  const shouldInspectActivePhoto =
+    activeMode !== 'pov' && Boolean(colorPhotos[0]);
+
+  const [
+    inspectedForColor,
+    activeScenarioBase64,
+    resolvedModelBase64,
+    { primaryPhoto, supplementaryPhotos },
+  ] = await Promise.all([
+    shouldInspectActivePhoto
+      ? inspectDressAttributes(
+          colorPhotos[0],
+          itemForm.productName,
+          activeMode,
+          itemForm.productInfo,
+          itemForm.fabricType
+        )
+      : Promise.resolve(undefined),
+    payloadSource === 'model' &&
+    (overrideModelBase64 || itemForm.selectedModelGalleryId?.startsWith('thematic_'))
+      ? Promise.resolve(undefined)
+      : resolveScenarioBase64(itemForm),
+    overrideModelBase64 ? Promise.resolve(overrideModelBase64) : resolveModelBase64(itemForm),
+    prepareProductPhotosForPayload(colorPhotos),
+  ]);
+
+  const activeInspection: AnaMariaDressInspection | undefined = inspectedForColor
+    ? {
+        ...dressInspection,
+        ...inspectedForColor,
+        garmentCategory: inspectedForColor.garmentCategory || dressInspection?.garmentCategory,
+      }
+    : dressInspection;
+
   const { prompt: imagePrompt, shoeCategory, shoeDescription } = buildAnaMariaImagePrompt(
     { ...itemForm, modelScenarioSource: payloadSource },
     'hall_espelho',
-    dressInspection
+    activeInspection
   );
+
+  const complementaryCheck = detectComplementaryGarment(
+    itemForm.productName,
+    itemForm.additionalInstructions,
+    itemForm.influencer,
+    activeInspection,
+    itemForm.productInfo
+  );
+  const needsContrastOverride =
+    activeMode !== 'pov' && complementaryCheck.type !== 'full_body';
+  const colorContrastNote = needsContrastOverride && complementaryCheck.forbiddenRulePt
+    ? `\n${complementaryCheck.forbiddenRulePt}`
+    : '';
+  const colorContrastNoteEn = needsContrastOverride && complementaryCheck.forbiddenRuleEn
+    ? `\n${complementaryCheck.forbiddenRuleEn}`
+    : '';
 
   const colorInstruction =
     totalColors > 1 && colorName
-      ? `\n\nATENÇÃO À COR EXCLUSIVA (${colorName}): Reproduza EXCLUSIVAMENTE a peça na cor da foto de referência de produto ativa desta geração.${prevColorName && prevColorName !== colorName ? ` NÃO mantenha nem repita a cor anterior (${prevColorName}).` : ''}`
+      ? `\n\nATENÇÃO À COR EXCLUSIVA (${colorName}): Reproduza EXCLUSIVAMENTE a peça na cor da foto de referência de produto ativa desta geração.${prevColorName && prevColorName !== colorName ? ` NÃO mantenha nem repita a cor anterior (${prevColorName}).` : ''}${colorContrastNote}${colorContrastNoteEn}`
       : '';
   const sameSceneNote = lockSameModelAndScenarioNote
-    ? `\n\nEDIÇÃO FIEL DA MESMA MODELO E MESMO CENÁRIO: Mantenha 100% intactos e idênticos ${itemForm.influencer === 'Homem' ? 'o mesmo homem/modelo' : 'a mesma mulher'}, o mesmo rosto/enquadramento, a mesma pose e o mesmo cenário da imagem base, alterando EXCLUSIVAMENTE a roupa para a cor da foto de produto ativa.`
+    ? `\n\nEDIÇÃO FIEL DA MESMA MODELO E MESMO CENÁRIO: Mantenha 100% intactos e idênticos ${itemForm.influencer === 'Homem' ? 'o mesmo homem/modelo' : 'a mesma mulher'}, o mesmo rosto/enquadramento, a mesma pose e o mesmo cenário da imagem base, alterando a peça anunciada para a cor exata da foto de produto ativa.${
+        needsContrastOverride
+          ? ` REGRA OBRIGATÓRIA ANTI-MESMA-COR NA VARIAÇÃO: Se a peça complementar (parte de cima ou parte de baixo que NÃO é o produto anunciado) da imagem base for da MESMA COR ou tom parecido com a nova cor do produto ativo, É TERMINANTEMENTE PROIBIDO mantê-la igual — TROQUE também a cor da peça complementar para uma cor CONTRASTANTE harmônica diferente!${colorContrastNoteEn}`
+          : ''
+      }`
     : '';
   const effectivePrompt = `${imagePrompt}${colorInstruction}${sameSceneNote}`;
-
-  const [activeScenarioBase64, resolvedModelBase64, { primaryPhoto, supplementaryPhotos }] =
-    await Promise.all([
-      payloadSource === 'model' &&
-      (overrideModelBase64 || itemForm.selectedModelGalleryId?.startsWith('thematic_'))
-        ? Promise.resolve(undefined)
-        : resolveScenarioBase64(itemForm),
-      overrideModelBase64 ? Promise.resolve(overrideModelBase64) : resolveModelBase64(itemForm),
-      prepareProductPhotosForPayload(colorPhotos),
-    ]);
 
   const { imageUrl, usedModel, audit } = await generateAndAuditAnaMariaWithAutoRetry({
     requestedModel: itemForm.imageModel,

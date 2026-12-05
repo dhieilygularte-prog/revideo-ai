@@ -766,9 +766,24 @@ Retorne estritamente um JSON estruturado:
       const productPhotoCount = Math.min(allPhotos.filter(Boolean).length, 2);
 
       const combinedGarmentHintOpenAI = `${productType || ''} ${prompt || ''} ${additionalInstructions || ''}`;
+      const isExplicitUpperOrLowerMarkerOpenAI =
+        /\[PEÇA DE BAIXO 1:1|\[LOWER GARMENT 1:1|PEÇA DA PARTE DE BAIXO|\[PEÇA DE CIMA 1:1|\[UPPER GARMENT 1:1|PEÇA DA PARTE DE CIMA/i.test(
+          prompt || ''
+        );
+      const isConjuntoMarkerOpenAI =
+        /\b(conjunto|conjuntinho)\b|REGRA DE CONJUNTO COMPLETO|FULL MATCHING SET/i.test(
+          `${productType || ''} ${additionalInstructions || ''} ${prompt || ''}`
+        );
       const isDressContextOpenAI =
-        /\b(vestido|vestidos|dress|dresses|chemise|tubinho)\b/i.test(combinedGarmentHintOpenAI) ||
-        /(?:VESTIDO PURO SEM SHORTS|PURE DRESS ONLY)/i.test(prompt || '');
+        !isExplicitUpperOrLowerMarkerOpenAI &&
+        (/\b(vestido|vestidos|dress|dresses|chemise|tubinho)\b/i.test(
+          `${productType || ''} ${additionalInstructions || ''}`
+        ) ||
+          /(?:VESTIDO PURO SEM SHORTS|PURE DRESS ONLY|PEÇA ÚNICA|PEÇA DE CORPO INTEIRO)/i.test(
+            prompt || ''
+          ) ||
+          (/\b(vestido|vestidos|dress|dresses|chemise|tubinho)\b/i.test(prompt || '') &&
+            !isConjuntoMarkerOpenAI));
       const hasExplicitShortsOpenAI =
         !/(?:VESTIDO PURO SEM SHORTS|PURE DRESS ONLY)/i.test(prompt || '') &&
         /\b(short[\s-]?saia|shorts[\s-]?saia|saia[\s-]?short|skort|macaquinho|shortinho|com\s+shorts?)\b/i.test(
@@ -814,25 +829,31 @@ Retorne estritamente um JSON estruturado:
           );
         const isExplicitBottom3Img =
           !isConjunto3ImgOpenAI &&
-          /PEÇA DA PARTE DE BAIXO|bottom garment/i.test(cleanPrompt);
+          /\[PEÇA DE BAIXO 1:1|\[LOWER GARMENT 1:1|PEÇA DA PARTE DE BAIXO|bottom garment/i.test(cleanPrompt);
         const isExplicitTop3Img =
           !isConjunto3ImgOpenAI &&
           !isExplicitBottom3Img &&
-          /PEÇA DA PARTE DE CIMA|upper-body piece|upper garment/i.test(cleanPrompt);
+          /\[PEÇA DE CIMA 1:1|\[UPPER GARMENT 1:1|PEÇA DA PARTE DE CIMA|upper-body piece|upper garment/i.test(
+            cleanPrompt
+          );
         const maleNoPocket3ImgRule =
           isMaleOpenAI && !userAskedHandInPocketOpenAI
             ? `\n- [MANDATORY POSE RULE — NO HAND IN POCKET]: Even if Reference Image ${modelIdx} shows one hand inside a pocket, STRICTLY DO NOT put any hand inside a pocket! Keep one hand holding the smartphone naturally for the mirror selfie and let his OTHER hand hang naturally OUTSIDE all pockets beside his hip/thigh with relaxed, clearly visible fingers (NEVER tucked or hidden inside any pocket).`
             : '';
-        const maleComplement3ImgRule = isMaleOpenAI
-          ? isConjunto3ImgOpenAI
-            ? ` Reproduce BOTH top and bottom pieces of the matching set 1:1 from Reference Image ${productRangeLabel}.`
-            : isExplicitBottom3Img
-            ? ' Pair with a harmonious contrasting-color masculine shirt/t-shirt/polo (NEVER same color as bottoms!).'
-            : isExplicitTop3Img
-            ? ' Pair with harmonious contrasting-color masculine pants/shorts (NEVER same color as top!).'
-            : ' Pair any complementary piece in a strictly contrasting harmonious masculine color (NEVER same color top and bottom).'
-          : !isConjunto3ImgOpenAI && /REGRA OBRIGATÓRIA DE|COR CONTRASTANTE/i.test(cleanPrompt)
-          ? ' Ensure any complementary top/bottom created to complete the outfit is ALWAYS in a clearly contrasting harmonious color (NEVER same color as the advertised garment).'
+        const complement3ImgRule = isConjunto3ImgOpenAI
+          ? ` Reproduce BOTH top and bottom pieces of the matching set 1:1 from ${productRangeLabel}.`
+          : isExplicitBottom3Img
+          ? isMaleOpenAI
+            ? ` [MANDATORY MALE LOOK — PLAIN SOLID T-SHIRT ON TOP]: Dress the man in a 100% PLAIN SOLID masculine t-shirt (ZERO print, ZERO graphics, ZERO logo, ZERO text): if bottoms in ${productRangeLabel} are BLACK -> plain solid WHITE t-shirt (never black-on-black); for ANY OTHER bottom color (brown, khaki, cream, caramel, beige, sand, green, camo, grey, blue, denim, etc.) -> plain solid BLACK t-shirt (NEVER white t-shirt with brown, khaki, cream, beige, sand, or caramel bottoms!). If Reference Image ${modelIdx} wears any wrong-colored, printed, or logo shirt, REPLACE/RECOLOR it cleanly.`
+            : ` Pair with a harmonious feminine blouse/top in a STRICTLY CONTRASTING COLOR from the bottoms — NEVER the same or similar color as ${productRangeLabel}! If Reference Image ${modelIdx} shows a top in the same/similar color, actively RECOLOR the top to contrast cleanly.`
+          : isExplicitTop3Img
+          ? isMaleOpenAI
+            ? ` [MANDATORY MALE LOOK — FULL-LENGTH PLAIN LONG PANTS ONLY (NEVER SHORTS/BERMUDA)]: Dress the man in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; zero print, zero logo, zero text): if the top in ${productRangeLabel} is brown, caramel, light, or light earth-toned -> DARK BLUE DENIM JEANS (or dark navy long pants); if the top is green, navy, black, dark grey, or other dark color -> solid BROWN or KHAKI long pants. If Reference Image ${modelIdx} wears shorts or wrong-colored pants, REPLACE them with the exact long pants above!`
+            : ` Pair with harmonious feminine pants/jeans/skirt in a STRICTLY CONTRASTING COLOR from the top — NEVER the same or similar color as ${productRangeLabel} (even if Reference Image ${modelIdx} wears bottoms of that color, actively RECOLOR the bottoms to contrast cleanly).`
+          : !isDressContextOpenAI
+          ? isMaleOpenAI
+            ? ` Follow mandatory male look contrast rules (plain solid t-shirt on top if bottoms, or plain solid full-length long pants — never bermuda — if top; zero print/logo/text on the created complementary piece).`
+            : ` Pair any complementary top or bottom in a STRICTLY CONTRASTING harmonious color (NEVER same or similar color between top and bottom; always recolor if it matches ${productRangeLabel}).`
           : '';
 
         const framingSection = allowsFace
@@ -869,7 +890,7 @@ Retorne estritamente um JSON estruturado:
           ...(prompt
             .split('\n')
             .filter((line) =>
-              /(\[COMPRIMENTO REAL DETECTADO|PRESERVAÇÃO 1:1 INTEGRAL DO COMPRIMENTO|PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO|VESTIDO PURO SEM SHORTS|PURE DRESS ONLY|\[ASSIMETRIA OBRIGATÓRIA|\[CRITICAL ANTI-SYMMETRY|\[REGRA MANDATÓRIA|\[REGRA OBRIGATÓRIA DO CENÁRIO 24|\[TECIDO E INFORMAÇÕES REAIS DO PRODUTO|Especificações reais informadas|TECIDO IDENTIFICADO:|Detalhes estruturais obrigatórios:|REGRA CONTRA FOTO DE REFERÊNCIA|\[MANDATORY FABRIC TEXTURE|User product info:|Exact fabric\/material:|\[TECIDO E DETALHES|REGRA CRÍTICA DE COMPRIMENTO|ATENÇÃO À COR EXCLUSIVA|Calçado nos pés:|Calçado obrigatório nos pés|REGRA DE COR DO CALÇADO|COR CONTRASTANTE|REGRA DE CONJUNTO COMPLETO|PROIBIDO BOLSAS|PRODUTO DA FOTO 1|PEÇA INFERIOR|CALÇA JEANS|MÃO FORA DO BOLSO)/i.test(
+              /(\[COMPRIMENTO REAL DETECTADO|PRESERVAÇÃO 1:1 INTEGRAL DO COMPRIMENTO|PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO|VESTIDO PURO SEM SHORTS|PURE DRESS ONLY|\[ASSIMETRIA OBRIGATÓRIA|\[CRITICAL ANTI-SYMMETRY|\[REGRA MANDATÓRIA|\[REGRA OBRIGATÓRIA DO CENÁRIO 24|\[TECIDO E INFORMAÇÕES REAIS DO PRODUTO|Especificações reais informadas|TECIDO IDENTIFICADO:|Detalhes estruturais obrigatórios:|REGRA CONTRA FOTO DE REFERÊNCIA|\[MANDATORY FABRIC TEXTURE|User product info:|Exact fabric\/material:|\[TECIDO E DETALHES|REGRA CRÍTICA DE COMPRIMENTO|ATENÇÃO À COR EXCLUSIVA|Calçado nos pés:|Calçado obrigatório nos pés|REGRA DE COR DO CALÇADO|COR CONTRASTANTE|PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY CONTRASTING|MANDATORY MALE LOOK|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA DE CONJUNTO COMPLETO|PROIBIDO BOLSAS|PRODUTO DA FOTO 1|PEÇA INFERIOR|PEÇA DE BAIXO|PEÇA DE CIMA|CALÇA JEANS|CALÇA COMPRIDA|CAMISETA PRETA LISA|CAMISETA BRANCA LISA|MÃO FORA DO BOLSO)/i.test(
                 line
               )
             )
@@ -896,7 +917,7 @@ ${modelIdentitySection}
 - 100% DISCARD AND IGNORE the bedroom, bed, door, walls, bright white wall edge-glow, studio/frontal lighting, old clothing, and old footwear of Reference Image ${modelIdx}.
 
 3. REFERENCE IMAGE ${productRangeLabel} (EXACT GARMENT & COLOR ONLY — DISCARD ANY PERSON/BACKGROUND):
-- ${isMaleOpenAI ? 'He wears' : 'She wears'} the EXACT garment shown in Reference Image ${productRangeLabel}: 1:1 exact color/shade/print pattern, fabric texture${fabricSpec.hasInfo ? ` (${fabricSpec.compactLineEn})` : ''}, seams, stitching, pleats/ruffles, cut, neckline, straps, and ${proportionalHemlineAnchorOpenAI} (NEVER crop/eat the bottom of the garment, and NEVER alter seams, print, texture, or shape anywhere on the top or bottom of the garment; if Reference Image ${productRangeLabel} is low-resolution, blurry, dark, or pixelated, actively de-pixelate and synthesize razor-sharp high-definition natural fabric weave/threads from ${fabricSpec.hasInfo ? fabricSpec.fabricSummaryLabel : 'the authentic garment weave'} so the generated fabric is crisper and sharper than the reference when zoomed in), physically shaded by Reference Image ${scenarioIdx}'s ambient room light.${pureDressNoShortsDirectiveOpenAI}${maleComplement3ImgRule}
+- ${isMaleOpenAI ? 'He wears' : 'She wears'} the EXACT garment shown in Reference Image ${productRangeLabel}: 1:1 exact color/shade/print pattern, fabric texture${fabricSpec.hasInfo ? ` (${fabricSpec.compactLineEn})` : ''}, seams, stitching, pleats/ruffles, cut, neckline, straps, and ${proportionalHemlineAnchorOpenAI} (NEVER crop/eat the bottom of the garment, and NEVER alter seams, print, texture, or shape anywhere on the top or bottom of the garment; if Reference Image ${productRangeLabel} is low-resolution, blurry, dark, or pixelated, actively de-pixelate and synthesize razor-sharp high-definition natural fabric weave/threads from ${fabricSpec.hasInfo ? fabricSpec.fabricSummaryLabel : 'the authentic garment weave'} so the generated fabric is crisper and sharper than the reference when zoomed in), physically shaded by Reference Image ${scenarioIdx}'s ambient room light.${pureDressNoShortsDirectiveOpenAI}${complement3ImgRule}
 - Harmonious matching footwear planted firmly on Reference Image ${scenarioIdx}'s floor only if ${isMaleOpenAI ? 'his' : 'her'} feet are left visible by the garment's exact visual length in Reference Image ${productRangeLabel} (never shorten or lengthen the garment hem to reveal or hide shoes).
 - 100% IGNORE any person, face, body, tattoos, or background in Reference Image ${productRangeLabel}.
 
@@ -917,26 +938,34 @@ PHOTOGRAPHIC REALISM: ${isUltraRealismEnabled ? 'Authentic candid unedited real-
         const aligned2ImgCleanPrompt = cleanPrompt
           .replace(/Foto 1\b/gi, productRange)
           .replace(/Foto 2\b/gi, 'Reference Image 1');
+        const isConjunto2Img =
+          /\b(conjunto|conjuntinho)\b|REGRA DE CONJUNTO COMPLETO|FULL MATCHING SET/i.test(
+            `${prompt || ''} ${additionalInstructions || ''}`
+          );
+        const isExplicitBottom2Img =
+          !isConjunto2Img &&
+          /\[PEÇA DE BAIXO 1:1|\[LOWER GARMENT 1:1|PEÇA DA PARTE DE BAIXO|bottom garment/i.test(cleanPrompt);
+        const isExplicitTop2Img =
+          !isConjunto2Img &&
+          !isExplicitBottom2Img &&
+          /\[PEÇA DE CIMA 1:1|\[UPPER GARMENT 1:1|PEÇA DA PARTE DE CIMA|upper-body piece|upper garment/i.test(
+            cleanPrompt
+          );
+        const forbiddenColorHints2Img = cleanPrompt
+          .split('\n')
+          .filter((l) => /FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|PROIBIÇÃO ABSOLUTA DE MESMA COR|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|COR PROIBIDA/i.test(l))
+          .slice(0, 4)
+          .join(' ');
         if (isMaleOpenAI) {
           const userAskedHandInPocket2Img =
             /m[aã]os?\s+n[oa]s?\s+bolsos?|hands?\s+in\s+pockets?/i.test(additionalInstructions || '');
-          const isConjunto2Img =
-            /\b(conjunto|conjuntinho)\b|REGRA DE CONJUNTO COMPLETO|FULL MATCHING SET/i.test(
-              `${prompt || ''} ${additionalInstructions || ''}`
-            );
-          const isExplicitBottomMale =
-            !isConjunto2Img && /PEÇA DA PARTE DE BAIXO|bottom garment/i.test(cleanPrompt);
-          const isExplicitTopMale =
-            !isConjunto2Img &&
-            !isExplicitBottomMale &&
-            /PEÇA DA PARTE DE CIMA|upper-body piece|upper garment/i.test(cleanPrompt);
           const contrastRuleMale = isConjunto2Img
             ? `Reproduce BOTH top and bottom pieces of the matching set 1:1 as shown in ${productRange} in their exact reference colors and details.`
-            : isExplicitBottomMale
-            ? 'Dress the man in a MASCULINE shirt/t-shirt/polo matching Reference Image 1’s style in a STRICTLY CONTRASTING COLOR from the bottoms (if bottoms/pants/shorts are black/dark -> light/white/beige/light-grey top; if bottoms are white/light -> dark/black/navy/olive top; NEVER same color top and bottom).'
-            : isExplicitTopMale
-            ? 'Dress the man in MASCULINE pants/shorts matching Reference Image 1’s style in a STRICTLY CONTRASTING COLOR from the top (if top is light/white -> dark pants/shorts; if top is black/dark -> light khaki/beige/off-white/light-grey bottoms; NEVER same color top and bottom).'
-            : 'Reproduce the exact advertised garment 1:1 and pair any complementary garment in a STRICTLY CONTRASTING MASCULINE COLOR matching the scene style (NEVER make top and bottom the same color).';
+            : isExplicitBottom2Img
+            ? `Dress the man on top in a 100% PLAIN SOLID masculine t-shirt (ZERO print, ZERO graphics, ZERO logo, ZERO text) following exact contrast rules: if ${productRange} is BLACK -> plain solid WHITE t-shirt (never black-on-black); for ANY OTHER bottom color (brown, khaki, cream, beige, sand, caramel, green, camo, grey, blue, denim, etc.) -> plain solid BLACK t-shirt (NEVER white t-shirt with brown/khaki/cream/beige/sand/caramel bottoms!). If Reference Image 1 wears a shirt in the wrong color or with prints/logos, REPLACE/RECOLOR it cleanly. ${forbiddenColorHints2Img}`
+            : isExplicitTop2Img
+            ? `Dress the man on bottom in 100% PLAIN SOLID full-length LONG PANTS (STRICTLY NEVER shorts or bermuda; ZERO print, ZERO logo, ZERO text) following exact contrast rules: if ${productRange} is brown, caramel, light, or light earth-toned -> DARK BLUE DENIM JEANS (or dark navy long pants); if ${productRange} is green, navy, black, dark grey, or dark -> solid BROWN or KHAKI long pants. If Reference Image 1 wears shorts/bermuda or wrong-colored pants, REPLACE them cleanly. ${forbiddenColorHints2Img}`
+            : `Reproduce the exact advertised garment 1:1 and follow mandatory male look contrast rules (plain solid white t-shirt on black bottoms / plain solid black t-shirt on all other bottoms; plain solid full-length long pants — NEVER shorts/bermuda — when advertised piece is a top; zero print/logo/text on the created complementary piece). ${forbiddenColorHints2Img}`;
           const noPocketRule2Img =
             !isThematicOpenAI && !userAskedHandInPocket2Img
               ? '\n- MANDATORY POSE RULE (NO HAND IN POCKET): Even though Reference Image 1 shows a hand inside a pocket, STRICTLY DO NOT put his hand inside any pocket! Keep one hand holding the smartphone naturally as in Reference Image 1 and place his OTHER hand completely OUTSIDE any pocket, relaxed naturally beside his hip/thigh with fingers relaxed and visible (NEVER tucked or hidden inside any pocket of the shorts/pants).'
@@ -949,9 +978,18 @@ PHOTOGRAPHIC REALISM: ${isUltraRealismEnabled ? 'Authentic candid unedited real-
 
 ${aligned2ImgCleanPrompt}`;
         } else {
+          const contrastRuleFemale2Img = isConjunto2Img
+            ? ` Reproduce BOTH top and bottom pieces of the matching set 1:1 as shown in ${productRange}.`
+            : isExplicitBottom2Img
+            ? ` Pair with a stylish feminine blouse/top in a STRICTLY CONTRASTING harmonious color (NEVER the same or similar color as the bottoms in ${productRange}; if Reference Image 1 already wears a top matching ${productRange}'s color, RECOLOR the top to contrast!). ${forbiddenColorHints2Img}`
+            : isExplicitTop2Img
+            ? ` Pair with stylish feminine pants/jeans/skirt in a STRICTLY CONTRASTING harmonious color (NEVER the same or similar color as the top in ${productRange}; if Reference Image 1 already wears bottoms matching ${productRange}'s color, RECOLOR the bottoms to contrast!). ${forbiddenColorHints2Img}`
+            : !isDressContextOpenAI
+            ? ` Keep top and bottom in STRICTLY CONTRASTING harmonious colors (never same color top and bottom; recolor Reference Image 1's complementary piece if it matches ${productRange}). ${forbiddenColorHints2Img}`
+            : '';
           effectivePrompt = `[STRICT 2-IMAGE EDIT DIRECTIVE - GALLERY MODEL & ROOM BASE + EXACT PRODUCT CLOTHING]:
 - REFERENCE IMAGE 1 (MODEL & ROOM BASE — KEEP IDENTICAL): Preserve 100% the exact same woman (same face if visible or same phone covering face, same hair, ${isUltraRealismEnabled ? 'body curves, pose, hands — actively replacing smooth/airbrushed reference skin texture with authentic unretouched RAW living human skin per ULTRA PHOTOREALISM below' : 'skin tone, body curves, pose, hands'}) and the EXACT same room/background/mirror/lighting from Reference Image 1.
-- ${productRange.toUpperCase()} (GARMENT & EXACT COLOR ONLY): Dress the woman from Reference Image 1 in the EXACT garment shown in ${productRange}, replicating 1:1 its exact color/shade/print, cut, neckline, straps, fabric texture${fabricSpec.hasInfo ? ` (${fabricSpec.compactLineEn})` : ''}, and anti-pixelation HD textile weave (if ${productRange} is blurry, dark, or JPEG-compressed, actively de-pixelate and reconstruct razor-sharp optical weave threads matching ${fabricSpec.hasInfo ? fabricSpec.fabricSummaryLabel : 'the authentic garment material'} so the fabric texture is crisper and sharper than ${productRange} even when zoomed in). ${proportionalHemlineAnchorOpenAI} (Show harmonious matching footwear only if the visual hemline in ${productRange} leaves feet visible.) 100% IGNORE any person/background in ${productRange}.${pureDressNoShortsDirectiveOpenAI}
+- ${productRange.toUpperCase()} (GARMENT & EXACT COLOR ONLY): Dress the woman from Reference Image 1 in the EXACT garment shown in ${productRange}, replicating 1:1 its exact color/shade/print, cut, neckline, straps, fabric texture${fabricSpec.hasInfo ? ` (${fabricSpec.compactLineEn})` : ''}, and anti-pixelation HD textile weave (if ${productRange} is blurry, dark, or JPEG-compressed, actively de-pixelate and reconstruct razor-sharp optical weave threads matching ${fabricSpec.hasInfo ? fabricSpec.fabricSummaryLabel : 'the authentic garment material'} so the fabric texture is crisper and sharper than ${productRange} even when zoomed in). ${proportionalHemlineAnchorOpenAI} (Show harmonious matching footwear only if the visual hemline in ${productRange} leaves feet visible.) 100% IGNORE any person/background in ${productRange}.${pureDressNoShortsDirectiveOpenAI}${contrastRuleFemale2Img}
 - SEAMLESS GARMENT RELIGHTING & ZERO CUTOUT EDGES: Relight the swapped garment and footwear to obey Reference Image 1's exact ambient lighting, shadows, and color temperature, with natural hair/shoulder/skin blending and ZERO white outline or pasted look.
 - Zero tattoos anywhere on the skin. ${isUltraRealismEnabled ? 'Unretouched RAW candid 35mm smartphone skin realism (visible pores, fine vellus hair, subtle micro-imperfections, subtle film grain, zero smoothing).' : 'Preserve sharp iPhone 16 Pro optical clarity.'}
 
@@ -1020,18 +1058,38 @@ ${cleanPrompt}`;
 - Zero tattoos anywhere on the skin (100% clean skin).
 - Modern smartphone held naturally in one hand in front of the mirror taking the mirror-selfie.`;
 
+          const isConjuntoPromptOnly =
+            /\b(conjunto|conjuntinho)\b|REGRA DE CONJUNTO COMPLETO|FULL MATCHING SET/i.test(
+              `${prompt || ''} ${additionalInstructions || ''}`
+            );
+          const forbiddenPromptOnly = cleanPrompt
+            .split('\n')
+            .filter((l) =>
+              /FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|PROIBIÇÃO ABSOLUTA DE MESMA COR|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO/i.test(
+                l
+              )
+            )
+            .slice(0, 4)
+            .join(' ');
+          const promptOnlyContrastRule =
+            !isConjuntoPromptOnly && !isDressContextOpenAI
+              ? isMaleOpenAI
+                ? `\n- MANDATORY MALE LOOK CONTRAST LOCK: If Reference Image 2+ is a standalone bottom piece -> pair with a 100% plain solid WHITE t-shirt (if bottoms are BLACK) or plain solid BLACK t-shirt (for ALL other colors; never white shirt with brown/khaki/cream/caramel bottoms). If Reference Image 2+ is a standalone top piece -> pair ALWAYS with full-length plain solid LONG PANTS (NEVER bermuda/shorts; dark blue denim jeans for brown/caramel/light/earth tops; brown or khaki long pants for green/navy/dark tops). Zero print/logo/text on the created complementary piece. ${forbiddenPromptOnly}`
+                : `\n- COMPLEMENTARY PIECE COLOR CONTRAST LOCK: If Reference Image 2+ is a standalone top or bottom piece, ANY complementary top/bottom worn to complete the outfit MUST be in a STRICTLY CONTRASTING harmonious color (NEVER the same or similar color between top and bottom). ${forbiddenPromptOnly}`
+              : '';
+
           effectivePrompt = `[CRITICAL EDIT DIRECTIVE - INPAINT MODEL INTO EXACT SCENARIO - MODO ANA MARIA]:
 You are editing the base scenario photograph (Reference Image 1).
-KEEP the architectural setting from Reference Image 1 100% UNCHANGED (room, floor, walls, mirrors, lighting, doors, curtains, background). DO NOT redraw a new room; place the woman standing naturally inside Reference Image 1 taking a mirror-selfie.
+KEEP the architectural setting from Reference Image 1 100% UNCHANGED (room, floor, walls, mirrors, lighting, doors, curtains, background). DO NOT redraw a new room; place ${isMaleOpenAI ? 'the man' : 'the woman'} standing naturally inside Reference Image 1 taking a mirror-selfie.
 
 ${scenarioRelightAndEdgeBlendDirective}
 
 [PRODUCT FIDELITY & BODY ISOLATION (REFERENCE IMAGE 2+)]:
-- The woman wears the EXACT garment shown in reference image 2+: 1:1 identical color, shade, pattern, seams, straps, neckline, cut, and proportional hemline height. ${proportionalHemlineAnchorOpenAI}${
+- ${isMaleOpenAI ? 'The man' : 'The woman'} wears the EXACT garment shown in reference image 2+: 1:1 identical color, shade, pattern, seams, straps, neckline, cut, and proportional hemline height. ${proportionalHemlineAnchorOpenAI}${
             pureDressNoShortsDirectiveOpenAI ? `\n-${pureDressNoShortsDirectiveOpenAI}` : ''
           }${
             fabricSpec.hasInfo ? `\n- ${fabricSpec.compactLineEn}` : ''
-          }
+          }${promptOnlyContrastRule}
 - NEVER copy the body shape or thinness of the model/mannequin from reference image 2+.
 
 ${bodyBlock}
@@ -1129,25 +1187,66 @@ ALTERAÇÃO SOLICITADA:
 - ZERO borrão (NO BLUR), foco cravado no calçado.
 Preserve fielmente qualquer logomarca, estampa ou acabamento original do calçado. Tudo que não for o calçado nos pés permanece pixel a pixel igual à imagem enviada. Proibido adicionar textos flutuantes, logos de redes sociais ou marcas d'água externas.`;
         } else {
-          const isDressGarment = Boolean(
-            (productType && /\b(vestido|vestidos|dress|dresses|longo|midi|festa|chemise)\b/i.test(productType)) ||
-            (cleanPrompt && /\b(vestido|vestidos|dress|dresses|longo|midi|festa|chemise)\b/i.test(cleanPrompt))
+          const isFullSetEdit = /\b(conjunto|conjuntinho)\b|REGRA DE CONJUNTO COMPLETO|FULL MATCHING SET/i.test(
+            `${productType || ''} ${additionalInstructions || ''} ${cleanPrompt || ''}`
           );
+          const isExplicitBottomEdit =
+            !isFullSetEdit &&
+            /\[PEÇA DE BAIXO 1:1|\[LOWER GARMENT 1:1|PEÇA DA PARTE DE BAIXO|bottom garment/i.test(cleanPrompt || '');
+          const isExplicitTopEdit =
+            !isFullSetEdit &&
+            !isExplicitBottomEdit &&
+            /\[PEÇA DE CIMA 1:1|\[UPPER GARMENT 1:1|PEÇA DA PARTE DE CIMA|upper-body piece|upper garment/i.test(
+              cleanPrompt || ''
+            );
+          const isDressGarment =
+            !isExplicitBottomEdit &&
+            !isExplicitTopEdit &&
+            !isFullSetEdit &&
+            Boolean(
+              (productType && /\b(vestido|vestidos|dress|dresses|longo|midi|festa|chemise|macac[aã]o|macaquinho)\b/i.test(productType)) ||
+                (cleanPrompt && /O PRODUTO DA FOTO 1 É UM VESTIDO|full-body garment/i.test(cleanPrompt))
+            );
           const shoeEditInstruction = isDressGarment
             ? 'Reproduza o comprimento EXATO da barra mostrado visualmente na foto de referência do produto (zero regra que alongue ou encurte o vestido). Só exiba calçado harmonioso se o comprimento visual da referência deixar os pés à mostra.'
-            : 'Substitua o calçado da modelo por um calçado harmonioso apenas se o comprimento visual da peça na foto de referência deixar os pés visíveis (sem alongar nem encurtar nenhuma roupa).';
+            : 'Substitua o calçado da peça apenas se o comprimento visual da peça na foto de referência deixar os pés visíveis (sem alongar nem encurtar nenhuma roupa).';
 
-          effectivePrompt = `Esta é uma EDIÇÃO LOCALIZADA da imagem enviada. A imagem enviada é a base absoluta e deve permanecer IDÊNTICA: mesma mulher (rosto, cabelo, pele, corpo), mesma pose, mesmos braços e mãos, mesmo quarto/cenário, mesma iluminação, mesmo ângulo, mesmo enquadramento e mesma composição. NÃO recrie a cena, NÃO gere outra pessoa, NÃO mude o fundo. Zero tatuagens.
+          const forbiddenColorLinesEdit = (cleanPrompt || '')
+            .split('\n')
+            .filter((l) =>
+              /PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA OBRIGATÓRIA ANTI-MESMA-COR|ATENÇÃO À COR EXCLUSIVA/i.test(
+                l
+              )
+            )
+            .slice(0, 5)
+            .join('\n');
+
+          const complementaryRuleEdit = isDressGarment
+            ? `Se for vestido ou macacão, ${isMaleOpenAI ? 'ele' : 'ela'} veste EXCLUSIVAMENTE a peça completa com pernas limpas naturais${!hasExplicitShortsOpenAI ? ' (proibido calça jeans ou inventar shortinho/bermuda interno por baixo do vestido ou visível através de qualquer fenda — dentro da fenda mostre apenas a pele natural limpa da perna)' : ' (preservando o short-saia embutido exatamente se existir na referência)'}.`
+            : isFullSetEdit
+            ? 'Como o produto é um CONJUNTO COMPLETO, reproduza AMBAS as peças (parte de cima e parte de baixo) com 100% fidelidade às cores da referência de produto.'
+            : isExplicitBottomEdit
+            ? isMaleOpenAI
+              ? `Como o produto é uma PEÇA DA PARTE DE BAIXO MASCULINA (${productType}), reproduza a peça inferior 1:1 na nova cor da referência e vista na parte de cima uma CAMISETA 100% LISA (sem estampa, sem logotipo e sem texto): SE a nova peça de baixo for PRETA -> CAMISETA BRANCA LISA (nunca preta sobre preta); para TODAS as outras cores (marrom, caqui, creme, bege, areia, caramelo, verde, camuflada, cinza, azul, jeans etc.) -> CAMISETA PRETA LISA (NUNCA branca com marrom/caqui/creme/bege/caramelo!). ATENÇÃO CRÍTICA: Se a camiseta da imagem 1 base estiver na cor errada para esta nova variação ou tiver estampa/logo, TROQUE a camiseta pela cor exata da regra!`
+              : `Como o produto é uma PEÇA DA PARTE DE BAIXO (${productType}), reproduza a parte de baixo 1:1 na nova cor da referência e vista na parte de cima uma blusa/top feminina OBRIGATORIAMENTE EM COR CONTRASTANTE E HARMÔNICA (JAMAIS na mesma cor ou tom parecido com a nova cor da peça de baixo!). ATENÇÃO CRÍTICA: Se a blusa que já aparecia na imagem 1 base for da MESMA COR ou tom parecido com a nova cor desta peça de baixo, TROQUE também a cor da blusa para uma cor contrastante diferente!`
+            : isExplicitTopEdit
+            ? isMaleOpenAI
+              ? `Como o produto é uma PEÇA DA PARTE DE CIMA MASCULINA (${productType}), reproduza a peça superior 1:1 na nova cor da referência e vista na parte de baixo SEMPRE uma CALÇA COMPRIDA 100% LISA (NUNCA bermuda; sem estampa, sem logotipo e sem texto): se a peça de cima for marrom, caramelo, clara ou terrosa clara -> CALÇA COMPRIDA JEANS AZUL ESCURO (ou azul-marinho escuro); se for verde, azul-marinho, preta, cinza escura ou escura -> CALÇA COMPRIDA MARROM ou CAQUI. TROQUE a calça da imagem base se necessário!`
+              : `Como o produto é uma PEÇA DA PARTE DE CIMA (${productType}), reproduza a parte de cima 1:1 na nova cor da referência e vista na parte de baixo uma calça/saia feminina OBRIGATORIAMENTE EM COR CONTRASTANTE E HARMÔNICA (JAMAIS na mesma cor ou tom parecido com a nova cor da peça de cima!). ATENÇÃO CRÍTICA: Se a calça que já aparecia na imagem 1 base for da MESMA COR ou tom parecido com a nova cor desta peça de cima, TROQUE também a cor da calça para uma cor contrastante diferente!`
+            : 'Se for peça de cima e baixo separadas, mantenha OBRIGATORIAMENTE cores claramente CONTRASTANTES entre a parte de cima e a parte de baixo (nunca mesma cor; troque a cor da peça complementar da base se coincidir com a nova cor do produto).';
+
+          const modelPronoun = isMaleOpenAI ? 'mesmo homem (rosto/corte, barba, cabelo, pele, corpo)' : 'mesma mulher (rosto/corte, cabelo, pele, corpo)';
+          effectivePrompt = `Esta é uma EDIÇÃO LOCALIZADA da imagem enviada. A imagem enviada é a base absoluta e deve permanecer IDÊNTICA: ${modelPronoun}, mesma pose, mesmos braços e mãos, mesmo quarto/cenário, mesma iluminação, mesmo ângulo, mesmo enquadramento e mesma composição. NÃO recrie a cena, NÃO gere outra pessoa, NÃO mude o fundo. Zero tatuagens.
 
 ALTERAÇÃO SOLICITADA:
-1. Substitua a roupa/produto (${productType}) que ela veste por uma peça com exatamente estas características${variationName ? ` (variante "${variationName}")` : ''}: ${garmentSpec || productType}.${fabricSpec.hasInfo ? `\n${fabricSpec.promptBlockPt}` : ''}
+1. Substitua a peça anunciada (${productType}) por uma peça com exatamente estas características${variationName ? ` (variante "${variationName}")` : ''}: ${garmentSpec || productType}.${fabricSpec.hasInfo ? `\n${fabricSpec.promptBlockPt}` : ''}
 2. CALÇADO: ${shoeEditInstruction}
-3. Se for vestido ou macacão, ela veste EXCLUSIVAMENTE o vestido com pernas limpas naturais${!hasExplicitShortsOpenAI ? ' (proibido calça jeans ou inventar shortinho/bermuda interno por baixo do vestido ou visível através de qualquer fenda — dentro da fenda mostre apenas a pele natural limpa da perna)' : ' (preservando o short-saia embutido exatamente se existir na referência)'}; se for blusa, veste calça jeans combinando; se for calça, veste blusa combinando. ADAPTE APENAS A LARGURA E CAIMENTO NATURAL AO CORPO PRESERVANDO 1:1 A ALTURA PROPORCIONAL EXATA DA BARRA NA PERNA mostrada na foto de referência (mantendo a mesma faixa proporcional de canela exposta acima do tornozelo — proibido descer ou subir a barra além da referência).
+3. CONTRASTE OBRIGATÓRIO E COMPRIMENTO 1:1: ${complementaryRuleEdit} ADAPTE APENAS A LARGURA E CAIMENTO NATURAL AO CORPO PRESERVANDO 1:1 A ALTURA PROPORCIONAL EXATA DA BARRA NA PERNA mostrada na foto de referência.${forbiddenColorLinesEdit ? `\n${forbiddenColorLinesEdit}` : ''}
 4. MÁXIMA NITIDEZ, FOCO ÓPTICO CRISTALINO E ALTA RESOLUÇÃO:
 - Preserve a imagem com nitidez fotográfica impecável e foco cristalino, sem nenhum borrão, pixelização, blocos de compressão ou perda de textura (reconstrua trama têxtil nítida em alta definição mesmo que a foto de referência original esteja escura, borrada ou comprimida).
-- Pele humana realista e natural com microtextura e poros visíveis, olhos vívidos e nítidos, e textura detalhada do tecido${fabricSpec.hasInfo ? ` (${fabricSpec.fabricSummaryLabel})` : ''} com iluminação de câmera moderna topo de linha (iPhone 16 Pro).
-- ZERO borrão (NO BLUR), ZERO efeito embaçado, foco cravado em toda a modelo e no produto.
-Preserve fielmente qualquer logomarca, estampa ou acabamento original da peça. Tudo que não for a peça e o calçado permanece pixel a pixel igual à imagem enviada. Proibido adicionar textos flutuantes, logos de redes sociais ou marcas d'água externas.`;
+- Pele humana realista e natural com microtextura e poros visíveis, e textura detalhada do tecido${fabricSpec.hasInfo ? ` (${fabricSpec.fabricSummaryLabel})` : ''} com iluminação de câmera moderna topo de linha (iPhone 16 Pro).
+- ZERO borrão (NO BLUR), ZERO efeito embaçado, foco cravado em toda a cena e no produto.
+Preserve fielmente qualquer logomarca, estampa ou acabamento original da peça. Tudo que não for a peça (e eventual ajuste de contraste na peça complementar/calçado) permanece pixel a pixel igual à imagem enviada. Proibido adicionar textos flutuantes, logos de redes sociais ou marcas d'água externas.`;
         }
       } else if (referenceFrameBase64) {
         try {

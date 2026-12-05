@@ -1026,7 +1026,7 @@ app.post('/api/anamaria-inspect-dress', async (req, res) => {
       : `data:image/jpeg;base64,${photoBase64}`;
 
     const infoSpec = analyzeAnaMariaProductInfo(productInfo, fabricType);
-    const dressCacheKey = `dress_v3:${productName || ''}:${infoSpec.cleanedText.slice(0, 120)}:${fabricType.slice(0, 60)}:${cleanUrl.slice(0, 64)}:${cleanUrl.slice(-64)}:${cleanUrl.length}`;
+    const dressCacheKey = `dress_v5:${productName || ''}:${infoSpec.cleanedText.slice(0, 120)}:${fabricType.slice(0, 60)}:${cleanUrl.slice(0, 64)}:${cleanUrl.slice(-64)}:${cleanUrl.length}`;
     if (!(globalThis as any).__anaMariaVisionCache) {
       (globalThis as any).__anaMariaVisionCache = createBoundedMap<string, any>(200);
     }
@@ -1041,12 +1041,21 @@ app.post('/api/anamaria-inspect-dress', async (req, res) => {
       try {
         const parsed = JSON.parse(match[0]);
         const catRaw = String(parsed.garmentCategory || '').toLowerCase();
-        const garmentCategory: 'dress' | 'upper' | 'lower' | 'sleepwear' | 'fitness' | 'other' =
+        const garmentCategory:
+          | 'dress'
+          | 'upper'
+          | 'lower'
+          | 'sleepwear'
+          | 'fitness'
+          | 'conjunto'
+          | 'other' =
           catRaw === 'dress' || catRaw === 'vestido' || catRaw === 'jumpsuit'
             ? 'dress'
+            : catRaw === 'conjunto' || catRaw === 'set' || catRaw === 'matching_set'
+            ? 'conjunto'
             : catRaw === 'upper' || catRaw === 'top' || catRaw === 'blouse'
             ? 'upper'
-            : catRaw === 'lower' || catRaw === 'bottom' || catRaw === 'pants' || catRaw === 'skirt'
+            : catRaw === 'lower' || catRaw === 'bottom' || catRaw === 'pants' || catRaw === 'skirt' || catRaw === 'shorts'
             ? 'lower'
             : catRaw === 'sleepwear' || catRaw === 'lingerie'
             ? 'sleepwear'
@@ -1062,27 +1071,36 @@ app.post('/api/anamaria-inspect-dress', async (req, res) => {
           parsed.hasSingleSideSlit && (slitLegWearer === 'left' || slitLegWearer === 'right')
         );
         const hasBuiltInShorts = Boolean(parsed.hasBuiltInShorts);
+        const primaryColorPt = String(parsed.primaryColorPt || '').trim().slice(0, 40) || undefined;
+        const primaryColorEn = String(parsed.primaryColorEn || '').trim().slice(0, 40) || undefined;
+        const rawTone = String(parsed.colorTone || '').toLowerCase();
+        const colorTone: 'light' | 'dark' | 'vivid' | undefined =
+          rawTone === 'light' || rawTone === 'dark' || rawTone === 'vivid' ? rawTone : undefined;
         return {
           garmentCategory,
           lengthCategory: 'unknown' as const,
           hasSingleSideSlit,
           slitLegWearer,
           hasBuiltInShorts,
+          primaryColorPt,
+          primaryColorEn,
+          colorTone,
         };
       } catch {
         return null;
       }
     };
 
-    const inspectPrompt = `Inspect this garment photo${productName ? ` ("${productName}")` : ''}${
+    const inspectPrompt = `Inspect the advertised garment in this product photo${productName ? ` (Product name: "${productName}")` : ''}${
       infoSpec.hasInfo ? ` — user product info / fabric: "${infoSpec.cleanedText.slice(0, 260)}"` : ''
-    } and answer strictly in valid JSON with THREE attributes:
+    } and answer strictly in valid JSON with SIX attributes:
 1. "garmentCategory":
    - "dress": dress, gown, chemise, or full-body jumpsuit/romper.
-   - "upper": blouse, shirt, top, cropped, jacket, or upper-body piece only.
-   - "lower": pants, jeans, shorts, or skirt only.
+   - "conjunto": matching 2-piece outfit set where both top and bottom are explicitly sold together as one set.
+   - "upper": shirt, t-shirt, polo, blouse, cropped, top, tank top, sweater, jacket, or upper-body garment only.
+   - "lower": shorts, bermuda, pants, jeans, leggings, or skirt only.
    - "sleepwear": nightgown, baby doll, pajamas, robe, or lingerie.
-   - "fitness": gym/workout activewear set or legging.
+   - "fitness": gym/workout activewear set or piece.
    - "other": any other item.
 2. Leg slit detection ("hasSingleSideSlit" & "slitLegWearer"):
    - Report "slitLegWearer" strictly from the WEARER'S own anatomical perspective (viewer's RIGHT side = wearer's "left"; viewer's LEFT side = wearer's "right").
@@ -1090,9 +1108,12 @@ app.post('/api/anamaria-inspect-dress', async (req, res) => {
    - Otherwise set "hasSingleSideSlit": false and "slitLegWearer": "none" (or "both" if double slit).
 3. Built-in shorts check ("hasBuiltInShorts"):
    - Set "hasBuiltInShorts": true ONLY if built-in matching inner shorts / skort shorts are clearly visible under a dress/skirt or through the slit; otherwise false.
+4. "primaryColorPt": predominant main color/pattern name of the advertised product in Portuguese (concise exact match from: "preto", "branco", "off-white", "verde", "verde militar", "camuflado", "marrom", "marrom claro", "caramelo", "caqui", "creme", "bege", "areia", "cinza", "cinza claro", "cinza escuro", "azul marinho", "azul jeans", "azul", "vermelho", "vinho", "amarelo", "laranja", "rosa", "roxo"). If it has a camouflage print, respond "camuflado". If a model is wearing multiple items, report ONLY the color of the advertised piece (${productName || 'main featured garment'}).
+5. "primaryColorEn": exact English color name matching primaryColorPt (e.g. "black", "white", "off-white", "green", "olive green", "camouflage", "brown", "light brown", "caramel", "khaki", "cream", "beige", "sand", "grey", "light grey", "dark grey", "navy blue", "blue denim", "blue", "red", "burgundy", "yellow", "orange", "pink", "purple").
+6. "colorTone": "light" (white, off-white, cream, light beige, khaki, sand, camel/caramel, light brown, pastel, light grey, light denim), "dark" (black, navy, charcoal, dark brown, dark green, burgundy, dark denim, camouflage), or "vivid" (bright red, bright green, royal blue, yellow, orange, hot pink).
 
 Respond ONLY valid JSON:
-{"garmentCategory":"dress","hasSingleSideSlit":true,"slitLegWearer":"left","hasBuiltInShorts":false}`;
+{"garmentCategory":"lower","hasSingleSideSlit":false,"slitLegWearer":"none","hasBuiltInShorts":false,"primaryColorPt":"verde","primaryColorEn":"green","colorTone":"dark"}`;
 
     if (openAIProvider && openAIProvider.isConfigured()) {
       try {
@@ -1100,7 +1121,7 @@ Respond ONLY valid JSON:
         const visionUrl = await optimizeImageDataUriForVision(cleanUrl, 'low');
         const completion = await client.chat.completions.create({
           model: 'gpt-4o-mini',
-          max_tokens: 120,
+          max_tokens: 180,
           temperature: 0,
           response_format: { type: 'json_object' },
           messages: [
@@ -1894,16 +1915,28 @@ async function generateImageWithSeedream(params: {
   const isThematicSeedream = Boolean(
     params.selectedModelGalleryId && String(params.selectedModelGalleryId).startsWith('thematic_')
   );
-  const isExplicitBottomSeedream = Boolean(
-    params.prompt &&
-      /O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE BAIXO|bottom garment/i.test(params.prompt)
+  const isFullSetSeedream = Boolean(
+    params.prompt && /REGRA DE CONJUNTO COMPLETO|FULL MATCHING SET|CONJUNTO COMPLETO/i.test(params.prompt)
   );
+  const isExplicitBottomSeedream =
+    !isFullSetSeedream &&
+    Boolean(
+      params.prompt &&
+        /\[PEÇA DE BAIXO 1:1|\[LOWER GARMENT 1:1|O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE BAIXO|bottom garment/i.test(
+          params.prompt
+        )
+    );
   const isUpperPieceSeedream =
+    !isFullSetSeedream &&
     !isExplicitBottomSeedream &&
     Boolean(
       params.prompt &&
-        (/PEÇA DA PARTE DE CIMA|upper-body piece|upper garment|PEÇA SUPERIOR/i.test(params.prompt) ||
-          /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|t-shirt|tshirt|casaco|jaqueta|blazer|moletom|sueter|suéter|cardiga|cardigã|bata)\b/i.test(params.prompt))
+        (/\[PEÇA DE CIMA 1:1|\[UPPER GARMENT 1:1|PEÇA DA PARTE DE CIMA|upper-body piece|upper garment|PEÇA SUPERIOR/i.test(
+          params.prompt
+        ) ||
+          /\b(blusa|blusinha|blusinhas|blusas|rendada|rendado|cropped|top|regata|camisa|camiseta|t-shirt|tshirt|casaco|jaqueta|blazer|moletom|sueter|suéter|cardiga|cardigã|bata)\b/i.test(
+            params.prompt
+          ))
     );
 
   const allowsFaceSeedream =
@@ -1937,12 +1970,15 @@ async function generateImageWithSeedream(params: {
     ? '[RAW UNRETOUCHED SKIN OVERRIDE]: Actively replace any smooth/airbrushed reference model skin with unretouched RAW candid human skin: visible pores, fine micro-texture, fine vellus hair (peach fuzz), subtle skin micro-imperfections, uneven organic skin tone with gentle natural redness, subsurface scattering, controlled natural skin sheen, natural window daylight, 35mm smartphone film grain; zero smoothing/beauty-filter/plastic/CGI. ZERO tattoos.\n'
     : '[NITIDEZ ÓPTICA & PELE LIMPA]: Foco cristalino (zero blur), pele com poros reais e ZERO TATUAGENS no corpo.\n';
 
-  const isDressOrOnePieceSeedream = Boolean(
-    params.prompt &&
-      (/\b(vestido|vestidos|dress|dresses|macac[aã]o|macaquinho|camisola|jumpsuit)\b/i.test(params.prompt) ||
-        params.prompt.includes('PEÇA ÚNICA') ||
-        params.prompt.includes('VESTIDO'))
-  );
+  const isExplicitTopOrBottomSeedream = isExplicitBottomSeedream || isUpperPieceSeedream || isFullSetSeedream;
+  const isDressOrOnePieceSeedream =
+    !isExplicitTopOrBottomSeedream &&
+    Boolean(
+      params.prompt &&
+        (/\b(vestido|vestidos|dress|dresses|macac[aã]o|macaquinho|camisola|jumpsuit)\b/i.test(params.prompt) ||
+          params.prompt.includes('PEÇA ÚNICA') ||
+          params.prompt.includes('VESTIDO'))
+    );
   const hasExplicitPureDressFlagSeedream = Boolean(
     params.prompt && /(?:VESTIDO PURO SEM SHORTS|PURE DRESS ONLY)/i.test(params.prompt)
   );
@@ -1955,9 +1991,6 @@ async function generateImageWithSeedream(params: {
     ? ' Se for vestido puro (sem short-saia na Foto 1), NUNCA invente shortinho ou bermuda por baixo da fenda/saia; reproduza o comprimento visual EXATO da barra mostrado na Foto 1 sem alongar nem encurtar e mostre apenas a pele limpa da perna dentro da fenda.'
     : '';
 
-  const isFullSetSeedream = Boolean(
-    params.prompt && /REGRA DE CONJUNTO COMPLETO|FULL MATCHING SET|CONJUNTO COMPLETO/i.test(params.prompt)
-  );
   const userAskedHandInPocketSeedream = Boolean(
     params.additionalInstructions &&
       /m[aã]os?\s+n[oa]s?\s+bolsos?|hands?\s+in\s+pockets?/i.test(params.additionalInstructions)
@@ -1967,13 +2000,27 @@ async function generateImageWithSeedream(params: {
       ? '- [REGRA OBRIGATÓRIA — MÃO FORA DO BOLSO]: Mesmo que a Foto 2 mostre uma mão no bolso, NÃO gere a mão dentro do bolso! Uma mão segura normalmente o celular e a OUTRA mão fica 100% FORA de qualquer bolso, relaxada naturalmente ao lado do corpo/coxa com os dedos visíveis.\n'
       : '';
 
+  const forbiddenColorHintsSeedream = (params.prompt || '')
+    .split('\n')
+    .filter((l) =>
+      /PROIBIÇÃO ABSOLUTA DE MESMA COR|FORBIDDEN COMPLEMENTARY COLOR|MANDATORY MALE LOOK|REGRA DE LOOK MASCULINO|REGRA OBRIGATÓRIA DE LOOK MASCULINO|REGRA OBRIGATÓRIA ANTI-MESMA-COR|ATENÇÃO À COR EXCLUSIVA/i.test(
+        l
+      )
+    )
+    .slice(0, 4)
+    .join(' ');
+
   const clothingDirectiveSeedream = isDressOrOnePieceSeedream
     ? `[PRODUTO 1:1 — COMPRIMENTO PROPORCIONAL EXATO DA REFERÊNCIA]: Reproduza a peça da Foto 1 com 100% fidelidade do topo à barra, adaptando apenas a largura e o caimento natural ao corpo ${isMaleSeedream ? 'do modelo' : 'da modelo'} (inclusive plus size) e parando a barra EXATAMENTE na mesma altura proporcional das pernas/canela mostrada na Foto 1 (preservando a mesma faixa de canela exposta acima do tornozelo; proibido descer ou subir a barra; calçado só se a barra original da Foto 1 deixar os pés visíveis).${pureDressNoShortsSeedream}\n`
     : isFullSetSeedream
     ? `[CONJUNTO COMPLETO 1:1]: Reproduza AMBAS as peças (parte de cima e parte de baixo) da Foto 1 com 100% fidelidade de cor, tecido e modelagem, vestindo ${isMaleSeedream ? 'o modelo masculino' : 'a modelo'} sem trocar nenhuma das duas peças.\n`
-    : (isUpperPieceSeedream
-        ? `[PEÇA DE CIMA 1:1 + BAIXO CONTRASTANTE]: Mantenha a peça superior idêntica à Foto 1 e combine com ${isMaleSeedream ? 'calça/bermuda masculina' : 'calça/saia'} de cor harmônica CONTRASTANTE (nunca igual à de cima).\n`
-        : `[PEÇA DE BAIXO 1:1 + CIMA CONTRASTANTE]: Mantenha a peça inferior idêntica à Foto 1 e combine com ${isMaleSeedream ? 'camisa/camiseta masculina' : 'blusa/top'} de cor harmônica CONTRASTANTE (nunca igual à de baixo).\n`);
+    : isUpperPieceSeedream
+    ? isMaleSeedream
+      ? `[PEÇA DE CIMA MASCULINA 1:1 + CALÇA COMPRIDA LISA CONTRASTANTE (NUNCA BERMUDA)]: Mantenha a peça superior da Foto 1 na EXATA cor da foto. Embaixo vista SEMPRE CALÇA COMPRIDA masculina (NUNCA bermuda), 100% LISA (sem estampa, sem logotipo e sem texto): se a peça de cima for marrom, caramelo, clara ou tom terroso claro (caqui, creme, bege, areia) -> calça comprida JEANS AZUL ESCURO (ou azul-marinho escuro); se for verde ou azul-marinho ou escura (preta, cinza escuro etc.) -> calça comprida MARROM ou CAQUI. Se a Foto 2 já tiver outra cor embaixo ou bermuda, TROQUE obrigatoriamente pela calça comprida correta. ${forbiddenColorHintsSeedream}\n`
+      : `[PEÇA DE CIMA 1:1 + BAIXO CONTRASTANTE OBRIGATÓRIO]: Mantenha a peça superior idêntica à Foto 1 e vista calça/saia feminina de cor harmônica CLARAMENTE CONTRASTANTE (TERMINANTEMENTE PROIBIDO usar a mesma cor ou tom parecido na parte de cima e de baixo; se a Foto 2 já usar cor igual ou parecida embaixo, TROQUE a cor de baixo para contrastar). ${forbiddenColorHintsSeedream}\n`
+    : isMaleSeedream
+    ? `[PEÇA DE BAIXO MASCULINA 1:1 + CAMISETA LISA CONTRASTANTE]: Mantenha a peça inferior da Foto 1 na EXATA cor da foto. Em cima vista uma CAMISETA masculina 100% LISA (sem estampa, sem logotipo e sem texto): se a calça/bermuda da Foto 1 for PRETA -> camiseta BRANCA lisa (nunca preta sobre preta); para TODAS as outras cores (marrom, caqui, creme, bege, areia, caramelo, verde, camuflada, cinza, azul, jeans etc.) -> camiseta PRETA lisa (NUNCA use camiseta branca com peça de baixo marrom, caqui, creme ou caramelo!). Se a Foto 2 já usar camiseta em cor errada ou com estampa/logo, TROQUE obrigatoriamente para a camiseta lisa da cor correta. ${forbiddenColorHintsSeedream}\n`
+    : `[PEÇA DE BAIXO 1:1 + CIMA CONTRASTANTE OBRIGATÓRIO]: Mantenha a peça inferior idêntica à Foto 1 e vista blusa/top feminina de cor harmônica CLARAMENTE CONTRASTANTE (TERMINANTEMENTE PROIBIDO usar a mesma cor ou tom parecido na parte de cima e de baixo; se a Foto 2 já usar uma blusa da mesma cor da Foto 1, TROQUE obrigatoriamente a cor da blusa para contrastar). ${forbiddenColorHintsSeedream}\n`;
 
   const frontalPoseDirectiveSeedream =
     `[POSE DE FRENTE]: ${isMaleSeedream ? 'Modelo masculino de frente' : 'Modelo de frente'} para o espelho. Extraia APENAS a roupa da Foto 1 (jamais copie pessoa, rosto ou pose da Foto 1).\n`;
@@ -2020,8 +2067,8 @@ async function generateImageWithSeedream(params: {
           flashRuleSeedream +
           '- Foto 1: Extrair EXCLUSIVAMENTE a peça de roupa integral sem encurtar (ignorar 100% pessoa/rosto/tatuagens da Foto 1).\n' +
           (isThematicSeedream
-            ? '- Foto 2: Preservar 100% o homem, porte físico, idade, tom de pele, pose, loja/prateleiras/iluminação de fundo; trocar apenas a roupa pela Foto 1 e manter a peça complementar em COR CONTRASTANTE.\n'
-            : '- Foto 2: Preservar 100% modelo, pose, quarto, paredes, piso e luz; trocar apenas a roupa pela Foto 1 e o calçado (cor contrastante com a barra, se pés visíveis).\n') +
+            ? '- Foto 2: Preservar 100% o homem, porte físico, idade, tom de pele, pose, loja/prateleiras/iluminação de fundo; trocar a roupa pela Foto 1 e garantir a peça complementar em COR CONTRASTANTE (trocando a cor da camisa/calça da Foto 2 se coincidir com a cor da Foto 1).\n'
+            : '- Foto 2: Preservar 100% modelo, pose, quarto, paredes, piso e luz; trocar a roupa pela Foto 1, garantir a peça complementar em COR CONTRASTANTE diferente da Foto 1 (recolorindo a camisa/calça original da Foto 2 se for da mesma cor), e ajustar o calçado (cor contrastante com a barra, se pés visíveis).\n') +
           `${antiPixelationRuleSeedream}${naturalSkinSeedream}${clothingDirectiveSeedream}\n`;
       } else {
         headerSeedream =

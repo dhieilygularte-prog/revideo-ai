@@ -557,12 +557,298 @@ export function detectShoeCategory(
 
 export interface ComplementaryGarmentInfo {
   type: 'upper_only' | 'lower_only' | 'full_body' | 'lingerie' | 'auto';
+  primaryColorPt?: string;
+  primaryColorEn?: string;
+  forbiddenRulePt?: string;
+  forbiddenRuleEn?: string;
   directiveTextPt: string;
   directiveTextEn: string;
 }
 
 export function shouldKeepMaleHandOutOfPocket(additionalInstructions: string = ''): boolean {
   return !/m[aã]os?\s+n[oa]s?\s+bolsos?|hands?\s+in\s+pockets?/i.test(additionalInstructions);
+}
+
+interface ColorContrastRecommendation {
+  forbiddenPt: string;
+  forbiddenEn: string;
+  suggestedPt: string;
+  suggestedEn: string;
+}
+
+function getMaleExactLookRule(
+  primaryColorPt: string = '',
+  primaryColorEn: string = '',
+  colorTone: 'light' | 'dark' | 'vivid' | undefined,
+  complementaryTarget: 'top' | 'bottom'
+): ColorContrastRecommendation {
+  const norm = `${primaryColorPt} ${primaryColorEn}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+  if (complementaryTarget === 'top') {
+    // QUANDO A PEÇA ENVIADA É DE BAIXO (bermuda ou calça masculina)
+    const isBlackBottom =
+      /\b(preto|preta|black)\b/.test(norm) &&
+      !/\b(cinza|grey|gray|grafite|chumbo|mescla|prata|camuflad[oa]|camouflage)\b/.test(norm);
+
+    if (isBlackBottom) {
+      return {
+        forbiddenPt: 'preto, cinza muito escuro ou chumbo (NUNCA preta sobre preta)',
+        forbiddenEn: 'black, dark charcoal, or near-black (NEVER black-on-black)',
+        suggestedPt: 'CAMISETA BRANCA LISA (100% lisa, sem estampa, sem logotipo e sem texto)',
+        suggestedEn: 'a crisp plain solid WHITE t-shirt (100% solid white, no print, no logo, no text)',
+      };
+    }
+
+    const isEarthLightBottom =
+      /\b(marrom|brown|caqui|khaki|creme|cream|bege|beige|areia|sand|caramelo|caramel|tan|terroso|cafe|marrom\s*claro|light\s*brown)\b/.test(
+        norm
+      );
+    if (isEarthLightBottom) {
+      return {
+        forbiddenPt:
+          'branca, off-white, creme ou da mesma cor da peça de baixo (NUNCA use camiseta branca com peça de baixo marrom, caqui, creme, bege, areia ou caramelo)',
+        forbiddenEn:
+          'white, off-white, cream, or matching brown/khaki/beige/caramel shades (STRICTLY NEVER use a white t-shirt with brown, khaki, cream, beige, sand, or caramel bottoms)',
+        suggestedPt: 'CAMISETA PRETA LISA (100% lisa, sem estampa, sem logotipo e sem texto)',
+        suggestedEn: 'a crisp plain solid BLACK t-shirt (100% solid black, no print, no logo, no text)',
+      };
+    }
+
+    if (norm.length > 0) {
+      const colLabelPt = primaryColorPt || primaryColorEn;
+      const colLabelEn = primaryColorEn || primaryColorPt;
+      return {
+        forbiddenPt: `branca ou ${colLabelPt} (qualquer cor igual/parecida com ${colLabelPt})`,
+        forbiddenEn: `white or ${colLabelEn} (or any shade matching ${colLabelEn})`,
+        suggestedPt: 'CAMISETA PRETA LISA (100% lisa, sem estampa, sem logotipo e sem texto)',
+        suggestedEn: 'a crisp plain solid BLACK t-shirt (100% solid black, no print, no logo, no text)',
+      };
+    }
+
+    return {
+      forbiddenPt:
+        'preta sobre peça preta, nem camiseta branca com peça de baixo marrom/caqui/creme/caramelo/bege/areia, nem peça da mesma cor',
+      forbiddenEn:
+        'black-on-black, white shirt on brown/khaki/cream/caramel/beige/sand bottoms, or same color as bottoms',
+      suggestedPt:
+        'SE a calça/bermuda da Foto 1 for PRETA -> CAMISETA BRANCA LISA (nunca preta sobre preta); para TODAS as outras cores (marrom, caqui, creme, bege, areia, caramelo, verde, camuflada, cinza, azul, jeans ou qualquer outra cor) -> CAMISETA PRETA LISA. Sempre 100% lisa, sem estampa, sem logotipo e sem texto',
+      suggestedEn:
+        'IF bottoms in Photo 1 are BLACK -> crisp plain solid WHITE t-shirt (never black-on-black); for ALL other colors (brown, khaki, cream, beige, sand, caramel, green, camouflage, grey, blue, denim, etc.) -> crisp plain solid BLACK t-shirt. Always 100% plain solid with ZERO print, ZERO logo, and ZERO text',
+    };
+  }
+
+  // QUANDO A PEÇA ENVIADA É DE CIMA (camisa ou camiseta masculina): SEMPRE calça comprida, NUNCA bermuda!
+  const isBrownOrCaramelTop =
+    /\b(marrom|brown|caramelo|caramel|cafe|espresso|chocolate|tan|terracota)\b/.test(norm);
+  if (isBrownOrCaramelTop) {
+    return {
+      forbiddenPt: 'bermuda/shorts, nem calça marrom/caqui/bege ou da mesma cor da camisa',
+      forbiddenEn: 'shorts/bermuda, nor brown/khaki/beige or same-color pants',
+      suggestedPt:
+        'CALÇA COMPRIDA JEANS AZUL ESCURO (ou azul-marinho escuro), SEMPRE calça comprida (nunca bermuda), 100% lisa sem estampa, sem logotipo e sem texto',
+      suggestedEn:
+        'full-length DARK BLUE DENIM JEANS (or dark navy long pants) — ALWAYS full-length long pants, NEVER shorts/bermuda, plain solid with zero print, zero logo, and zero text',
+    };
+  }
+
+  const isGreenOrNavyTop =
+    /\b(verde|green|militar|olive|oliva|musgo|menta|esmeralda|sage|azul[\s-]?marinho|marinho|navy|dark\s*blue)\b/.test(
+      norm
+    );
+  if (isGreenOrNavyTop) {
+    return {
+      forbiddenPt: 'bermuda/shorts, nem calça verde, azul-marinho ou da mesma cor da camisa',
+      forbiddenEn: 'shorts/bermuda, nor green, navy, or same-color pants',
+      suggestedPt:
+        'CALÇA COMPRIDA MARROM ou CAQUI lisa, SEMPRE calça comprida (nunca bermuda), sem estampa, sem logotipo e sem texto',
+      suggestedEn:
+        'full-length solid BROWN or KHAKI long pants — ALWAYS full-length long pants, NEVER shorts/bermuda, plain solid with zero print, zero logo, and zero text',
+    };
+  }
+
+  const isLightOrEarthTop =
+    /\b(branco|branca|white|off[\s-]?white|creme|cream|marfim|ivory|bege|beige|caqui|khaki|areia|sand|cinza\s*claro|light\s*grey|light\s*gray|amarelo|yellow|pastel)\b/.test(
+      norm
+    ) || colorTone === 'light';
+  if (isLightOrEarthTop) {
+    return {
+      forbiddenPt: 'bermuda/shorts, nem calça clara/branca/bege/caqui ou parecida com a peça de cima',
+      forbiddenEn: 'shorts/bermuda, nor light/white/beige/khaki or similar-shade pants',
+      suggestedPt:
+        'CALÇA COMPRIDA JEANS AZUL ESCURO, SEMPRE calça comprida (nunca bermuda), lisa sem estampa, sem logotipo e sem texto',
+      suggestedEn:
+        'full-length DARK BLUE DENIM JEANS — ALWAYS full-length long pants, NEVER shorts/bermuda, plain solid with zero print, zero logo, and zero text',
+    };
+  }
+
+  const isDarkOtherTop =
+    /\b(preto|preta|black|cinza\s*escuro|dark\s*grey|dark\s*gray|grafite|chumbo|charcoal|vinho|bordo|burgundy)\b/.test(
+      norm
+    ) || colorTone === 'dark';
+  if (isDarkOtherTop) {
+    return {
+      forbiddenPt: 'bermuda/shorts, nem calça preta ou da mesma cor escura da peça de cima',
+      forbiddenEn: 'shorts/bermuda, nor black or matching dark pants',
+      suggestedPt:
+        'CALÇA COMPRIDA CAQUI ou MARROM, SEMPRE calça comprida (nunca bermuda), 100% lisa sem estampa, sem logotipo e sem texto',
+      suggestedEn:
+        'full-length solid KHAKI or BROWN long pants — ALWAYS full-length long pants, NEVER shorts/bermuda, plain solid with zero print, zero logo, and zero text',
+    };
+  }
+
+  if (/\b(azul|blue|jeans|denim)\b/.test(norm)) {
+    return {
+      forbiddenPt: 'bermuda/shorts, nem calça azul/jeans parecida com a camisa',
+      forbiddenEn: 'shorts/bermuda, nor blue/denim pants matching the shirt',
+      suggestedPt:
+        'CALÇA COMPRIDA CAQUI ou MARROM, SEMPRE calça comprida (nunca bermuda), 100% lisa sem estampa, sem logotipo e sem texto',
+      suggestedEn:
+        'full-length solid KHAKI or BROWN long pants — ALWAYS full-length long pants, NEVER shorts/bermuda, plain solid with zero print, zero logo, and zero text',
+    };
+  }
+
+  return {
+    forbiddenPt: 'bermuda/shorts, nem calça da mesma cor ou parecida com a peça de cima',
+    forbiddenEn: 'shorts/bermuda, nor pants in the same or similar color as the top',
+    suggestedPt:
+      'SEMPRE CALÇA COMPRIDA (NUNCA bermuda), 100% lisa sem estampa/logo/texto: se a camisa/camiseta for marrom, caramelo, branca, bege, caqui ou outro tom claro/terroso -> calça comprida JEANS AZUL ESCURO (ou azul-marinho escuro); se for verde, azul-marinho, preta, cinza escura ou outra cor escura -> calça comprida MARROM ou CAQUI',
+    suggestedEn:
+      'ALWAYS full-length LONG PANTS (STRICTLY NEVER shorts/bermuda), plain solid with zero print/logo/text: if upper garment is brown, caramel, white, beige, khaki, or light/earth-toned -> DARK BLUE DENIM JEANS (or dark navy); if upper garment is green, navy, black, dark grey, or dark -> solid BROWN or KHAKI long pants',
+  };
+}
+
+function getColorContrastRecommendation(
+  primaryColorPt: string = '',
+  primaryColorEn: string = '',
+  colorTone?: 'light' | 'dark' | 'vivid',
+  isMale = false,
+  complementaryTarget: 'top' | 'bottom' = 'top'
+): ColorContrastRecommendation {
+  if (isMale) {
+    return getMaleExactLookRule(primaryColorPt, primaryColorEn, colorTone, complementaryTarget);
+  }
+
+  const norm = `${primaryColorPt} ${primaryColorEn}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+  if (/\b(preto|preta|black|grafite|chumbo|charcoal)\b/.test(norm)) {
+    return {
+      forbiddenPt: 'preto, chumbo, grafite ou tons quase pretos',
+      forbiddenEn: 'black, charcoal, graphite, or near-black shades',
+      suggestedPt: complementaryTarget === 'top'
+        ? 'branco nítido, off-white, bege claro, areia ou cinza mescla claro'
+        : 'off-white, bege claro, creme ou jeans azul claro/médio',
+      suggestedEn: 'crisp white, off-white, light beige, sand/khaki, or light heather grey',
+    };
+  }
+
+  if (/\b(branco|branca|white|off[\s-]?white|creme|marfim|ivory|cream)\b/.test(norm)) {
+    return {
+      forbiddenPt: 'branco, off-white, creme, marfim ou bege muito claro',
+      forbiddenEn: 'white, off-white, cream, ivory, or very light cream tones',
+      suggestedPt: complementaryTarget === 'top'
+        ? 'preto, marrom espresso, azul-marinho ou vinho escuro'
+        : 'jeans azul índigo escuro, preto, marrom escuro ou grafite',
+      suggestedEn: 'black, deep navy blue, dark olive/forest green, espresso brown, or dark charcoal',
+    };
+  }
+
+  if (/\b(verde|green|militar|olive|oliva|musgo|menta|esmeralda|sage)\b/.test(norm)) {
+    return {
+      forbiddenPt: 'qualquer tom de verde (verde, verde militar, musgo, oliva, menta ou esverdeado)',
+      forbiddenEn: 'ANY shade of green (green, olive, military green, moss, mint, forest, or sage)',
+      suggestedPt: complementaryTarget === 'top'
+        ? 'branco nítido, off-white, preto, bege claro ou areia'
+        : 'off-white, bege, jeans azul ou preto',
+      suggestedEn: 'crisp white, off-white, black, light beige, sand/khaki, or clean denim blue',
+    };
+  }
+
+  if (/\b(vermelho|vermelha|red|vinho|bordo|burgundy|coral|marsala)\b/.test(norm)) {
+    return {
+      forbiddenPt: 'qualquer tom de vermelho, vinho, bordô, marsala ou coral',
+      forbiddenEn: 'ANY shade of red, burgundy, wine, maroon, or coral',
+      suggestedPt: complementaryTarget === 'top'
+        ? 'preto, branco, off-white, bege claro ou jeans claro'
+        : 'preto, off-white, jeans azul ou bege',
+      suggestedEn: 'black, crisp white, off-white, light beige/khaki, or blue denim',
+    };
+  }
+
+  if (/\b(azul|blue|marinho|navy|jeans|denim|indigo|celeste|turquesa|royal)\b/.test(norm)) {
+    const isDarkBlue = /\b(marinho|navy|indigo|escuro|dark)\b/.test(norm) || colorTone === 'dark';
+    return {
+      forbiddenPt: 'qualquer tom parecido de azul (inclusive azul do mesmo tom ou jeans parecido)',
+      forbiddenEn: 'ANY matching or similar shade of blue/denim',
+      suggestedPt: isDarkBlue
+        ? 'branco nítido, off-white, bege claro, areia ou cáqui'
+        : 'preto, branco nítido, off-white, bege ou cáqui',
+      suggestedEn: isDarkBlue
+        ? 'crisp white, off-white, light beige, sand, or khaki'
+        : 'black, crisp white, off-white, beige, or khaki',
+    };
+  }
+
+  if (/\b(bege|beige|caqui|khaki|areia|sand|marrom|brown|caramelo|terracota|nude|cafe)\b/.test(norm)) {
+    return {
+      forbiddenPt: 'qualquer tom parecido de bege, cáqui, areia, nude, marrom ou caramelo',
+      forbiddenEn: 'ANY matching or similar beige, khaki, sand, tan, nude, caramel, or brown shade',
+      suggestedPt: 'preto, branco nítido, azul-marinho ou jeans azul escuro',
+      suggestedEn: 'black, crisp white, deep navy blue, or dark blue denim',
+    };
+  }
+
+  if (/\b(cinza|grey|gray|mescla|prata)\b/.test(norm)) {
+    return {
+      forbiddenPt: 'qualquer tom de cinza, mescla ou grafite parecido',
+      forbiddenEn: 'ANY matching grey, heather grey, or charcoal shade',
+      suggestedPt: 'preto sólido, branco nítido, azul-marinho ou cáqui/bege',
+      suggestedEn: 'solid black, crisp white, deep navy, or clean khaki/beige',
+    };
+  }
+
+  if (/\b(rosa|pink|roxo|lilas|purple|lavender|amarelo|yellow|mostarda|laranja|orange)\b/.test(norm)) {
+    const label = primaryColorPt || primaryColorEn || 'mesma cor da peça';
+    return {
+      forbiddenPt: `qualquer tom de ${label} ou tons da mesma família`,
+      forbiddenEn: `ANY shade of ${primaryColorEn || label} or close hue`,
+      suggestedPt: 'preto, branco nítido, off-white, bege/cáqui neutro ou jeans azul',
+      suggestedEn: 'black, crisp white, off-white, neutral beige/khaki, or blue denim',
+    };
+  }
+
+  if (primaryColorPt || primaryColorEn) {
+    const labelPt = primaryColorPt || primaryColorEn;
+    const labelEn = primaryColorEn || primaryColorPt;
+    return {
+      forbiddenPt: `qualquer tom de ${labelPt} (PROIBIDO repetir a cor ${labelPt})`,
+      forbiddenEn: `ANY shade of ${labelEn} (STRICTLY FORBIDDEN to repeat ${labelEn})`,
+      suggestedPt:
+        colorTone === 'light'
+          ? 'preto, azul-marinho, verde militar ou marrom escuro'
+          : 'branco nítido, off-white, bege claro, cáqui ou preto contrastante',
+      suggestedEn:
+        colorTone === 'light'
+          ? 'black, deep navy, dark olive, or dark brown'
+          : 'crisp white, off-white, light beige, khaki, or contrasting black',
+    };
+  }
+
+  return {
+    forbiddenPt: 'a mesma cor ou tonalidade semelhante da peça anexada',
+    forbiddenEn: 'the same color or similar shade as the advertised product',
+    suggestedPt:
+      'uma cor totalmente diferente e contrastante que combine harmonicamente (ex.: peça escura + complemento branco/off-white/bege claro; peça clara + complemento preto/marinho/escuro)',
+    suggestedEn:
+      'a clearly different contrasting harmonious color (e.g., dark product + crisp white/off-white/light-beige complement; light product + black/navy/dark complement)',
+  };
 }
 
 /**
@@ -578,21 +864,25 @@ export function detectComplementaryGarment(
   productName: string,
   additionalInstructions: string = '',
   influencer: AnaMariaInfluencer = 'Mulher',
-  dressInspection?: AnaMariaDressInspection
+  dressInspection?: AnaMariaDressInspection,
+  productInfo: string = ''
 ): ComplementaryGarmentInfo {
-  const combined = `${productName} ${additionalInstructions}`.toLowerCase();
+  const combined = `${productName} ${productInfo} ${additionalInstructions}`.toLowerCase();
+  const nameLower = (productName || '').toLowerCase();
   const isMale = influencer === 'Homem';
   const inspectedCat = dressInspection?.garmentCategory;
   const inspectedIsDress = inspectedCat === 'dress';
+  const inspectedIsConjunto = inspectedCat === 'conjunto';
 
   // Detecta CONJUNTO explicitamente (ex: "conjunto", "calça e blusinha", "calça e top", "calça e blusa", "bermuda e blusa", "bermuda e saia", etc.)
   const isConjunto =
+    inspectedIsConjunto ||
     /\b(conjunto|conjuntinho)\b/i.test(combined) ||
     /\b(cal[cç]a|bermuda|short|shorts|saia)\s+(?:e|com|\+)\s+(?:blusa|blusinha|top|cropped|camisa|camiseta|polo|regata|jaqueta|colete|casaco|blazer)\b/i.test(
-      combined
+      `${productName} ${additionalInstructions}`.toLowerCase()
     ) ||
     /\b(blusa|blusinha|top|cropped|camisa|camiseta|polo|regata|jaqueta|colete|casaco|blazer)\s+(?:e|com|\+)\s+(?:cal[cç]a|bermuda|short|shorts|saia)\b/i.test(
-      combined
+      `${productName} ${additionalInstructions}`.toLowerCase()
     ) ||
     /\bbermuda\s+e\s+saia\b/i.test(combined);
 
@@ -600,7 +890,7 @@ export function detectComplementaryGarment(
     isConjunto ||
     inspectedIsDress ||
     /\b(vestido|longo|midi|macacao|macacão|macaquinho|jumpsuit|pijama completo|robe e pijama|terno completo)\b/i.test(
-      combined
+      `${productName} ${additionalInstructions}`.toLowerCase()
     );
   const isLingerie =
     !isConjunto &&
@@ -608,22 +898,42 @@ export function detectComplementaryGarment(
       /\b(lingerie|suti[aã]|calcinha|babydoll|baby doll|camisola|corselet|cinta modeladora|body de renda)\b/i.test(
         combined
       ));
-  const isUpper =
-    !isFullBody &&
-    (inspectedCat === 'upper' ||
-      /\b(blusa|blusinha|blusinhas|blusas|camisa|camiseta|cropped|top|regata|t-shirt|tshirt|casaco|jaqueta|blazer|moletom|sueter|suéter|cardiga|cardigã|cropped rendad[oa]|blusa rendad[oa]|bata|rendada|rendado|colete)\b/i.test(
-        combined
-      ));
-  const isLower =
-    !isFullBody &&
-    (inspectedCat === 'lower' ||
-      /\b(calca|calça|jeans|short|shorts|bermuda|saia|minissaia|pantacourt|pantalona|legging|pant|pants)\b/i.test(
-        combined
-      ));
+
+  const UPPER_RE =
+    /\b(blusa|blusinha|blusinhas|blusas|camisa|camisas|camiseta|camisetas|polo|cropped|top|regata|t-shirt|tshirt|casaco|jaqueta|blazer|moletom|sueter|suéter|cardiga|cardigã|cropped rendad[oa]|blusa rendad[oa]|bata|rendada|rendado|colete)\b/i;
+  const LOWER_RE =
+    /\b(calca|calça|calcas|calças|jeans|short|shorts|shortinho|shortinhos|bermuda|bermudas|saia|saias|minissaia|pantacourt|pantalona|legging|pant|pants|calcao|calção|calcoes|calções)\b/i;
+
+  const upperInName = !isFullBody && UPPER_RE.test(nameLower);
+  const lowerInName = !isFullBody && LOWER_RE.test(nameLower);
+
+  let isUpper = false;
+  let isLower = false;
+
+  if (!isFullBody) {
+    if (upperInName && !lowerInName) {
+      isUpper = true;
+    } else if (lowerInName && !upperInName) {
+      isLower = true;
+    } else if (inspectedCat === 'upper') {
+      isUpper = true;
+    } else if (inspectedCat === 'lower') {
+      isLower = true;
+    } else {
+      isUpper = UPPER_RE.test(combined);
+      isLower = LOWER_RE.test(combined);
+    }
+  }
+
+  const primaryColorPt = dressInspection?.primaryColorPt;
+  const primaryColorEn = dressInspection?.primaryColorEn;
+  const colorTone = dressInspection?.colorTone;
 
   if (isFullBody) {
     return {
       type: 'full_body',
+      primaryColorPt,
+      primaryColorEn,
       directiveTextPt: isConjunto
         ? `REGRA DE CONJUNTO COMPLETO (FIDELIDADE 100% NAS DUAS PEÇAS): O produto anunciado (${productName}) é um CONJUNTO. Reproduza AMBAS as peças (parte de cima e parte de baixo) EXATAMENTE como estão na imagem de referência, mantendo 100% as mesmas cores, tecidos, recortes e detalhes da foto de referência.`
         : 'O produto anunciado é uma peça de corpo inteiro (vestido/macacão). A modelo veste exclusivamente a peça completa conforme as fotos de referência, mantendo 100% a cor e comprimento originais.',
@@ -634,47 +944,96 @@ export function detectComplementaryGarment(
   }
 
   if (isUpper && !isLower) {
+    const rec = getColorContrastRecommendation(primaryColorPt, primaryColorEn, colorTone, isMale, 'bottom');
+    const colorLabelPt = primaryColorPt ? ` (COR DETECTADA NA FOTO: ${primaryColorPt.toUpperCase()})` : '';
+    const colorLabelEn = primaryColorEn ? ` (DETECTED GARMENT COLOR: ${primaryColorEn.toUpperCase()})` : '';
+    const forbiddenRulePt = `PROIBIÇÃO ABSOLUTA DE MESMA COR NA PARTE DE BAIXO${colorLabelPt}: A parte de baixo complementar NUNCA pode ser ${rec.forbiddenPt}! Escolha obrigatoriamente uma cor diferente, contrastante e harmônica como ${rec.suggestedPt}. Mesmo que a foto base do(a) modelo esteja usando calça/bermuda em ${rec.forbiddenPt}, TROQUE A COR da parte de baixo imediatamente!`;
+    const forbiddenRuleEn = `[FORBIDDEN COMPLEMENTARY COLOR — BOTTOM GARMENT]${colorLabelEn}: The complementary pants/shorts/skirt MUST NEVER be ${rec.forbiddenEn}! You MUST dress the model in a clearly different, contrasting harmonious color such as ${rec.suggestedEn}. Even if the reference model photo wears bottoms in ${rec.forbiddenEn}, you MUST RECOLOR/REPLACE the bottoms to contrast clearly with the top!`;
+
     if (isMale) {
       return {
         type: 'upper_only',
-        directiveTextPt: `REGRA DE PARTE DE BAIXO EM COR CONTRASTANTE HARMÔNICA (SEPARAÇÃO VISUAL PARA O ROBÔ DO TIKTOK):\nComo o produto anunciado é uma PEÇA DA PARTE DE CIMA (${productName}), a peça superior deve ter EXATAMENTE a cor, estampa, tecido e detalhes da Foto 1 (1:1), enquanto a calça ou bermuda masculina complementar criada pelo app DEVE SEMPRE ser em COR CONTRASTANTE que combine e fique harmônica ao estilo da cena (NUNCA da mesma cor da peça de cima: se a camisa/camiseta for branca ou clara, use calça/bermuda escura — preta, azul-marinho, grafite ou jeans escuro; se a peça de cima for preta ou escura, use calça/bermuda clara — bege, cáqui, off-white, cinza claro ou jeans claro).`,
-        directiveTextEn: `[MANDATORY CONTRASTING BOTTOM GARMENT]: The advertised product is an upper garment (${productName}). Keep the upper garment 100% in its exact reference color, and dress the model in pants or shorts matching the scene style in a CONTRASTING YET HARMONIOUS COLOR (NEVER the same color as the top — if top is light/white use dark pants/shorts; if top is black/dark use light khaki/beige/off-white/light-grey bottoms).`,
+        primaryColorPt,
+        primaryColorEn,
+        forbiddenRulePt: `REGRA OBRIGATÓRIA DE LOOK MASCULINO (PEÇA DE CIMA 1:1 + CALÇA COMPRIDA LISA${colorLabelPt}):\n- A peça superior (${productName || 'camisa/camiseta'}) mantém EXATAMENTE a cor da Foto 1.\n- Embaixo vista OBRIGATORIAMENTE ${rec.suggestedPt}.\n- SEMPRE calça comprida (NUNCA bermuda!). A calça criada deve ser 100% lisa, sem estampa, sem logotipo e sem texto.\n- PROIBIDO usar ${rec.forbiddenPt}. Se a Foto 2 estiver de bermuda ou calça de outra cor, TROQUE obrigatoriamente pela calça comprida correta!`,
+        forbiddenRuleEn: `[MANDATORY MALE LOOK RULE — TOP 1:1 + PLAIN LONG PANTS]${colorLabelEn}: Dress the man in ${rec.suggestedEn}. STRICTLY full-length long pants ONLY (NEVER shorts/bermuda!), plain solid with ZERO print, ZERO logo, ZERO text. FORBIDDEN: ${rec.forbiddenEn}. If the base model in Photo 2 wears shorts or wrong-colored bottoms, REPLACE/RECOLOR them with the exact long pants above!`,
+        directiveTextPt: `[PEÇA DE CIMA 1:1 — GERAR PARTE DE BAIXO EM COR CONTRASTANTE]\nREGRA DE LOOK MASCULINO (PEÇA DE CIMA -> CALÇA COMPRIDA LISA CONTRASTANTE${colorLabelPt}):\nComo o produto anunciado é uma PEÇA DA PARTE DE CIMA masculina (${productName || 'camisa/camiseta'}), ela mantém EXATAMENTE a cor, estampa e detalhes da Foto 1 (1:1). Para a parte de baixo, gere OBRIGATORIAMENTE ${rec.suggestedPt} (sempre calça comprida, NUNCA bermuda; 100% lisa, sem estampa, sem logotipo e sem texto). Proibido usar ${rec.forbiddenPt}.`,
+        directiveTextEn: `[UPPER GARMENT 1:1 — GENERATE CONTRASTING BOTTOM]\n[MANDATORY MALE LOOK RULE — CONTRASTING LONG PANTS ONLY]: The advertised product is an upper garment (${productName || 'top/shirt'})${colorLabelEn}. Keep the upper garment 100% in its exact reference color, and dress the man in ${rec.suggestedEn}. ALWAYS full-length long pants (NEVER shorts/bermuda), plain solid with zero print/logo/text. FORBIDDEN: ${rec.forbiddenEn}.`,
       };
     }
     return {
       type: 'upper_only',
-      directiveTextPt: `REGRA OBRIGATÓRIA DE PARTE DE BAIXO EM COR CONTRASTANTE E HARMÔNICA (PROIBIDO NUDEZ E PROIBIDO MESMA COR DA BLUSA):\nComo o produto anunciado na foto de referência é uma peça da parte de cima (${productName}), a peça superior deve ser reproduzida com fidelidade 1:1 na EXATA COR da foto de referência, e a parte de baixo criada pelo app (calça feminina elegante / calça jeans de cintura alta) DEVE SEMPRE SER EM COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA com a peça de cima (para que o robô de análise de vídeo do TikTok jamais confunda uma peça como continuação da outra!).\n- Se a peça de cima (blusa/top/cropped/camisa/jaqueta) for ESCURA (preta, marrom café, azul-marinho, vinho, verde escuro, etc.), a calça de baixo deve ser CLARA CONTRASTANTE (off-white, bege claro, creme ou jeans azul claro).\n- Se a peça de cima for CLARA (branca, off-white, bege, creme, rosa bebê, etc.), a calça de baixo deve ser ESCURA CONTRASTANTE (jeans azul escuro índigo, preta, marrom escuro ou grafite).\n- NUNCA gere a parte de baixo da mesma cor da parte de cima! É TERMINANTEMENTE PROIBIDO a modelo ficar sem calça ou de calcinha na parte de baixo.`,
-      directiveTextEn: `[MANDATORY CONTRASTING BOTTOM GARMENT - CLEAR VISUAL SEPARATION BETWEEN TOP AND BOTTOM]: The advertised product in the reference photo is strictly an upper-body piece (${productName}). Keep the upper piece 100% in its exact reference color, and dress the model in complementary high-waisted pants/jeans in a CONTRASTING YET HARMONIOUS COLOR (NEVER the same color as the upper garment, so TikTok's AI video analysis never confuses top and bottom as a single continuous garment! If the top is dark/black/navy/brown -> use contrasting light off-white, cream, light beige, or light-wash blue jeans; if the top is white/off-white/light -> use contrasting dark indigo jeans, black, or espresso pants). STRICTLY NO LOWER-BODY NUDITY.`,
+      primaryColorPt,
+      primaryColorEn,
+      forbiddenRulePt,
+      forbiddenRuleEn,
+      directiveTextPt: `[PEÇA DE CIMA 1:1 — GERAR PARTE DE BAIXO EM COR CONTRASTANTE]\nREGRA OBRIGATÓRIA DE PARTE DE BAIXO EM COR CONTRASTANTE E HARMÔNICA (PROIBIDO NUDEZ E PROIBIDO MESMA COR DA BLUSA):\nComo o produto anunciado na foto de referência é uma peça da parte de cima (${productName || 'blusa/camisa'}), a peça superior deve ser reproduzida com fidelidade 1:1 na EXATA COR da foto de referência, e a parte de baixo criada pelo app (calça feminina elegante / calça jeans de cintura alta) DEVE SEMPRE SER EM COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA com a peça de cima (para que o robô de análise de vídeo do TikTok jamais confunda uma peça como continuação da outra!).\n- ${forbiddenRulePt}\n- É TERMINANTEMENTE PROIBIDO a modelo ficar sem calça ou de calcinha na parte de baixo.`,
+      directiveTextEn: `[UPPER GARMENT 1:1 — GENERATE CONTRASTING BOTTOM]\n[MANDATORY CONTRASTING BOTTOM GARMENT - CLEAR VISUAL SEPARATION BETWEEN TOP AND BOTTOM]: The advertised product in the reference photo is strictly an upper-body piece (${productName || 'top/blouse'})${colorLabelEn}. Keep the upper piece 100% in its exact reference color, and dress the model in complementary high-waisted pants/jeans in a STRICTLY CONTRASTING YET HARMONIOUS COLOR. ${forbiddenRuleEn} STRICTLY NO LOWER-BODY NUDITY.`,
     };
   }
 
   if (isLower && !isUpper) {
+    const rec = getColorContrastRecommendation(primaryColorPt, primaryColorEn, colorTone, isMale, 'top');
+    const colorLabelPt = primaryColorPt ? ` (COR DETECTADA NA FOTO: ${primaryColorPt.toUpperCase()})` : '';
+    const colorLabelEn = primaryColorEn ? ` (DETECTED GARMENT COLOR: ${primaryColorEn.toUpperCase()})` : '';
+    const forbiddenRulePt = `PROIBIÇÃO ABSOLUTA DE MESMA COR NA PARTE DE CIMA${colorLabelPt}: A camiseta/camisa/polo/blusa complementar NUNCA pode ser ${rec.forbiddenPt}! Escolha obrigatoriamente uma cor diferente, contrastante e harmônica como ${rec.suggestedPt}. Mesmo que o(a) modelo da Foto 2 esteja usando uma camisa/blusa em ${rec.forbiddenPt}, TROQUE E RECULOQUE a cor da camisa/blusa obrigatoriamente para que NUNCA fique na mesma cor da peça de baixo!`;
+    const forbiddenRuleEn = `[FORBIDDEN COMPLEMENTARY COLOR — TOP GARMENT]${colorLabelEn}: The complementary shirt/t-shirt/polo/blouse MUST NEVER be ${rec.forbiddenEn}! You MUST dress the model in a clearly different, contrasting harmonious color such as ${rec.suggestedEn}. Even if the base model photo (Reference Model Image) already shows a shirt in ${rec.forbiddenEn}, you MUST RECOLOR/REPLACE the shirt so top and bottom NEVER have the same or similar color!`;
+
     if (isMale) {
       return {
         type: 'lower_only',
-        directiveTextPt: `REGRA DE PARTE DE CIMA EM COR CONTRASTANTE HARMÔNICA:\nComo o produto anunciado é uma PEÇA DA PARTE DE BAIXO (${productName}), ela deve manter 100% a cor, modelagem e bolsos da Foto 1, e a peça masculina complementar na parte de cima (camiseta, camisa ou polo combinando com o cenário) DEVE SEMPRE ser em COR CONTRASTANTE e harmônica (NUNCA da mesma cor da parte de baixo: se a calça/bermuda for escura ou preta, use camiseta/camisa clara — branca, off-white, bege ou cinza claro; se a calça/bermuda for clara ou branca, use camiseta/camisa escura — preta, azul-marinho, verde militar ou marrom).`,
-        directiveTextEn: `[MANDATORY CONTRASTING TOP GARMENT]: The advertised product is a bottom garment (${productName}) in its exact reference color. Dress the model in a complementary masculine shirt/t-shirt/polo fitting the scenario style in a CONTRASTING YET HARMONIOUS COLOR (never the same color as the bottom piece — light top if bottom is black/dark, dark top if bottom is white/light).`,
+        primaryColorPt,
+        primaryColorEn,
+        forbiddenRulePt: `REGRA OBRIGATÓRIA DE LOOK MASCULINO (PEÇA DE BAIXO 1:1 + CAMISETA LISA${colorLabelPt}):\n- A peça inferior (${productName || 'bermuda/calça'}) mantém EXATAMENTE a cor da Foto 1.\n- Em cima vista OBRIGATORIAMENTE ${rec.suggestedPt}.\n- A camiseta criada deve ser 100% lisa, sem estampa, sem logotipo e sem texto.\n- PROIBIDO usar ${rec.forbiddenPt}. Se a Foto 2 estiver usando camiseta em cor errada, estampa ou logo, TROQUE obrigatoriamente pela camiseta lisa correta!`,
+        forbiddenRuleEn: `[MANDATORY MALE LOOK RULE — BOTTOMS 1:1 + PLAIN T-SHIRT]${colorLabelEn}: Dress the man on top in ${rec.suggestedEn}. The created t-shirt MUST be 100% plain solid with ZERO print, ZERO graphics, ZERO logo, and ZERO text. FORBIDDEN: ${rec.forbiddenEn}. If Photo 2 wears any wrong-colored, printed, or logo shirt, REPLACE/RECOLOR it strictly to this plain solid t-shirt!`,
+        directiveTextPt: `[PEÇA DE BAIXO 1:1 — GERAR PARTE DE CIMA EM COR CONTRASTANTE]\nREGRA DE LOOK MASCULINO (PEÇA DE BAIXO -> CAMISETA LISA CONTRASTANTE${colorLabelPt}):\nComo o produto anunciado é uma PEÇA DA PARTE DE BAIXO masculina (${productName || 'bermuda/calça'}), ela mantém EXATAMENTE a cor, modelagem e bolsos da Foto 1 (1:1). Para a parte de cima, vista OBRIGATORIAMENTE ${rec.suggestedPt} (100% lisa, sem estampa, sem logotipo e sem texto). Proibido: ${rec.forbiddenPt}.`,
+        directiveTextEn: `[LOWER GARMENT 1:1 — GENERATE CONTRASTING TOP]\n[MANDATORY MALE LOOK RULE — PLAIN CONTRASTING T-SHIRT]: The advertised product is a bottom garment (${productName || 'shorts/pants'})${colorLabelEn} in its exact reference color. Dress the man in ${rec.suggestedEn} (plain solid fabric, ZERO print, ZERO logo, ZERO text). FORBIDDEN: ${rec.forbiddenEn}.`,
       };
     }
     return {
       type: 'lower_only',
-      directiveTextPt: `REGRA OBRIGATÓRIA DE PARTE DE CIMA EM COR CONTRASTANTE E HARMÔNICA (SEPARAÇÃO VISUAL PARA O ROBÔ DO TIKTOK):\nComo o produto anunciado na foto de referência é uma peça da parte de baixo (${productName} — calça, bermuda ou saia), a peça de baixo deve ser reproduzida com fidelidade 1:1 na EXATA COR da imagem de referência, enquanto a peça da parte de cima (blusa feminina elegante ou cropped/top de caimento limpo) criada pelo app para a modelo não ficar nua DEVE SEMPRE SER EM COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA (para que o robô de análise do TikTok nunca confunda uma peça com a outra achando que uma é continuação da outra!).\n- Se a peça de baixo (calça, bermuda ou saia) for CLARA (branca, off-white, bege, areia, creme, jeans claro, etc.), a blusa/top da parte de cima DEVE ser ESCURA CONTRASTANTE e elegante (preta, marrom café/espresso, azul-marinho ou vinho escuro).\n- Se a peça de baixo for ESCURA (preta, jeans escuro, marrom, azul-marinho, verde militar, couro preto/marrom, etc.), a blusa/top da parte de cima DEVE ser CLARA CONTRASTANTE e elegante (branca, off-white, manteiga/creme ou bege claro).\n- Se a peça de baixo for COLORIDA VIVA, escolha um tom neutro contrastante (branco/off-white ou preto) que destaque onde termina a blusa e onde começa a cintura da peça de baixo. NUNCA use a mesma cor da peça de baixo na blusa de cima!`,
-      directiveTextEn: `[MANDATORY CONTRASTING TOP GARMENT - CLEAR VISUAL SEPARATION FOR TIKTOK ANALYSIS]: The advertised product in the reference photo is strictly a lower-body piece (${productName} — pants, shorts/bermuda, or skirt). Reproduce the lower piece 100% in its exact reference color, while the complementary top/blouse created by the app MUST ALWAYS BE IN A CONTRASTING YET HARMONIOUS COLOR (NEVER the same color as the bottom piece, so TikTok's AI video analysis never mistakes top and bottom for a single continuous piece! If the bottom piece is white, off-white, beige, cream, or light -> the top MUST be a contrasting dark color like black, espresso brown, or deep navy; if the bottom piece is black, dark denim, dark brown, or dark -> the top MUST be a contrasting light color like crisp white, off-white, or cream).`,
+      primaryColorPt,
+      primaryColorEn,
+      forbiddenRulePt,
+      forbiddenRuleEn,
+      directiveTextPt: `[PEÇA DE BAIXO 1:1 — GERAR PARTE DE CIMA EM COR CONTRASTANTE]\nREGRA OBRIGATÓRIA DE PARTE DE CIMA EM COR CONTRASTANTE E HARMÔNICA (SEPARAÇÃO VISUAL PARA O ROBÔ DO TIKTOK):\nComo o produto anunciado na foto de referência é uma peça da parte de baixo (${productName || 'calça/bermuda/saia'}), a peça de baixo deve ser reproduzida com fidelidade 1:1 na EXATA COR da imagem de referência, enquanto a peça da parte de cima (blusa feminina elegante ou cropped/top de caimento limpo) criada pelo app para a modelo não ficar nua DEVE SEMPRE SER EM COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA (para que o robô de análise do TikTok nunca confunda uma peça com a outra achando que uma é continuação da outra!).\n- ${forbiddenRulePt}`,
+      directiveTextEn: `[LOWER GARMENT 1:1 — GENERATE CONTRASTING TOP]\n[MANDATORY CONTRASTING TOP GARMENT - CLEAR VISUAL SEPARATION FOR TIKTOK ANALYSIS]: The advertised product in the reference photo is strictly a lower-body piece (${productName || 'pants/shorts/skirt'})${colorLabelEn}. Reproduce the lower piece 100% in its exact reference color, while the complementary top/blouse created by the app MUST ALWAYS BE IN A STRICTLY CONTRASTING YET HARMONIOUS COLOR. ${forbiddenRuleEn}`,
     };
   }
 
   if (isLingerie) {
     return {
       type: 'lingerie',
+      primaryColorPt,
+      primaryColorEn,
       directiveTextPt: `REGRA DE MODA ÍNTIMA / CINTA MODELADORA:\nSe for cinta modeladora ou peça avulsa, mantenha a cor exata da peça de referência e combine as demais peças em tom contrastante harmônico, preservando estética comercial elegante.`,
       directiveTextEn: `[COORDINATED COMMERCIAL AESTHETIC]: Reproduce the reference piece in its exact reference color with harmonious contrasting complementary styling.`,
     };
   }
 
+  const autoRec = getColorContrastRecommendation(primaryColorPt, primaryColorEn, colorTone, isMale, 'top');
+  const autoColorPt = primaryColorPt ? ` (cor detectada na peça: ${primaryColorPt.toUpperCase()})` : '';
+  const autoColorEn = primaryColorEn ? ` (detected garment color: ${primaryColorEn.toUpperCase()})` : '';
+  if (isMale) {
+    const autoBottomRec = getMaleExactLookRule(primaryColorPt, primaryColorEn, colorTone, 'bottom');
+    return {
+      type: 'auto',
+      primaryColorPt,
+      primaryColorEn,
+      forbiddenRulePt: `REGRA OBRIGATÓRIA DE LOOK MASCULINO${autoColorPt}: Se for peça de baixo (bermuda/calça) -> use ${autoRec.suggestedPt}. Se for peça de cima (camisa/camiseta) -> use ${autoBottomRec.suggestedPt}. Peça criada 100% lisa, sem estampa, sem logotipo e sem texto.`,
+      forbiddenRuleEn: `[MANDATORY MALE LOOK COLOR RULE]${autoColorEn}: If bottom piece -> ${autoRec.suggestedEn}. If upper piece -> ${autoBottomRec.suggestedEn}. Created piece MUST be plain solid with zero print, zero logo, zero text.`,
+      directiveTextPt: `REGRA OBRIGATÓRIA DE LOOK MASCULINO (PROIBIDO MESMA COR E PEÇA CRIADA 100% LISA SEM ESTAMPA/LOGO/TEXTO):\nReproduza a peça da Foto 1 na sua cor exata de referência (se for conjunto, reproduza ambas as peças). Se for peça avulsa de baixo (bermuda ou calça)${autoColorPt}: vista ${autoRec.suggestedPt}. Se for peça avulsa de cima (camisa ou camiseta)${autoColorPt}: vista ${autoBottomRec.suggestedPt}. Se a Foto 2 já usar cor errada ou estampa/bermuda indevida na peça complementar, TROQUE obrigatoriamente.`,
+      directiveTextEn: `[MANDATORY MALE LOOK RULE — STRICT CONTRAST & PLAIN SOLID COMPLEMENTARY PIECE]: Keep the advertised product in Photo 1 in its exact reference color. If standalone bottoms${autoColorEn}: pair with ${autoRec.suggestedEn}. If standalone top${autoColorEn}: pair with ${autoBottomRec.suggestedEn}. Always plain solid complementary garment with zero print, zero logo, zero text.`,
+    };
+  }
   return {
     type: 'auto',
-    directiveTextPt: `REGRA DE LOOK COMERCIAL COMPLETO:\nReproduza fielmente a peça mostrada na foto de produto anexada na sua cor exata de referência (se for peça única ou conjunto, reproduza o look completo; se for peça avulsa de cima ou de baixo, a peça complementar criada pelo app deve estar em cor contrastante e harmônica).`,
-    directiveTextEn: `[FULL OUTFIT MANDATE]: Reproduce the exact garment from the product photo in its exact reference color (if a separate top or bottom piece, the complementary piece must be in a contrasting yet harmonious color).`,
+    primaryColorPt,
+    primaryColorEn,
+    forbiddenRulePt: `Se for peça avulsa de cima ou de baixo${autoColorPt}, é PROIBIDO gerar a peça complementar em ${autoRec.forbiddenPt} — use sempre cor contrastante harmônica como ${autoRec.suggestedPt}.`,
+    forbiddenRuleEn: `[ANTI-SAME-COLOR COMPLEMENTARY RULE]${autoColorEn}: If the advertised product is a separate top or bottom piece, the complementary piece MUST NEVER be ${autoRec.forbiddenEn} — always pair with a contrasting harmonious color such as ${autoRec.suggestedEn} (even if Photo 2 already wears that color, recolor the complementary piece!).`,
+    directiveTextPt: `REGRA DE LOOK COMERCIAL COMPLETO (PROIBIDO MESMA COR ENTRE CIMA E BAIXO):\nReproduza fielmente a peça mostrada na foto de produto anexada na sua cor exata de referência (se for peça única ou conjunto, reproduza o look completo; se for peça avulsa de cima ou de baixo${autoColorPt}, é TERMINANTEMENTE PROIBIDO que a peça complementar gerada pelo app seja ${autoRec.forbiddenPt} — use sempre uma cor contrastante e harmônica diferente, como ${autoRec.suggestedPt}, mesmo trocando a cor da roupa original da Foto 2 se necessário).`,
+    directiveTextEn: `[FULL OUTFIT MANDATE — STRICTLY NO SAME COLOR TOP AND BOTTOM]: Reproduce the exact garment from the product photo in its exact reference color. If the advertised product is a separate top or bottom piece${autoColorEn}, any complementary piece MUST NEVER be ${autoRec.forbiddenEn} — ALWAYS dress the complementary piece in a clearly different, contrasting harmonious color such as ${autoRec.suggestedEn} (recoloring Photo 2's existing top/bottom whenever it matches the advertised garment color).`,
   };
 }
 
@@ -978,7 +1337,10 @@ function buildDressLengthAndSlitDirectives(
       : '';
 
   const imageLengthRule =
-    '- PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO ORIGINAL DA ROUPA (ADAPTAÇÃO ANATÔMICA SEM ALTERAR A BARRA): O comprimento original de qualquer roupa (vestido, saia, blusa, cropped, short, calça ou macacão) é sempre definido exclusivamente pela imagem de referência do produto. Adapte a largura, a distribuição e o caimento natural do tecido às proporções anatômicas e estrutura corporal da modelo selecionada (inclusive modelos plus size ou curvilíneas), mantendo a posição proporcional da barra na mesma altura visual da silhueta e das pernas vista na foto de referência (preservando a mesma faixa proporcional de canela/perna exposta entre a barra e o tornozelo/calçado — nunca desça nem suba a barra além do ponto proporcional da referência). É TERMINANTEMENTE PROIBIDO alongar, encurtar, comer/cortar a parte de baixo, alterar costuras ou modificar o formato da barra, babados, recortes ou estampa.' +
+    (isDressContext
+      ? '- PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO ORIGINAL DA ROUPA (ADAPTAÇÃO ANATÔMICA SEM ALTERAR A BARRA): O comprimento original de qualquer roupa (vestido, saia, blusa, cropped, short, calça ou macacão) é sempre definido exclusivamente pela imagem de referência do produto. '
+      : '- PRESERVAÇÃO PROPORCIONAL DO COMPRIMENTO ORIGINAL DA ROUPA (ADAPTAÇÃO ANATÔMICA SEM ALTERAR A BARRA): O comprimento original da peça mostrada é sempre definido exclusivamente pela imagem de referência do produto. ') +
+    'Adapte a largura, a distribuição e o caimento natural do tecido às proporções anatômicas e estrutura corporal da modelo selecionada (inclusive modelos plus size ou curvilíneas), mantendo a posição proporcional da barra na mesma altura visual da silhueta e das pernas vista na foto de referência (preservando a mesma faixa proporcional de canela/perna exposta entre a barra e o tornozelo/calçado — nunca desça nem suba a barra além do ponto proporcional da referência). É TERMINANTEMENTE PROIBIDO alongar, encurtar, comer/cortar a parte de baixo, alterar costuras ou modificar o formato da barra, babados, recortes ou estampa.' +
     noInventedShortsRule;
 
   let imageSlitRule = '';
@@ -1049,7 +1411,8 @@ export function buildAnaMariaImagePrompt(
     form.productName,
     form.additionalInstructions,
     form.influencer,
-    dressInspection
+    dressInspection,
+    form.productInfo
   );
   const { imageLengthRule, imageSlitRule } = buildDressLengthAndSlitDirectives(
     form.productName,
@@ -1243,18 +1606,23 @@ ${
         (dressDetailDirective ? `\n${dressDetailDirective}` : '')
       : isUpperOnly
       ? isMale
-        ? `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE CIMA MASCULINA (${form.productName}): O modelo veste a peça superior da Foto 1 com fidelidade 1:1 na EXATA COR da referência, combinada OBRIGATORIAMENTE com uma calça ou bermuda masculina complementar harmônica ao estilo da Foto 2 (${thematicSceneLabel || 'look masculino'}) SEMPRE EM COR CONTRASTANTE (NUNCA da mesma cor da camisa/camiseta de cima: se a camisa for branca/clara, calça/bermuda escura; se for preta/escura, calça/bermuda clara).\n` +
-          `- ${complementaryInfo.directiveTextPt}`
-        : `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE CIMA (${form.productName}): A modelo veste a peça superior da Foto 1 com máxima fidelidade 1:1 na EXATA COR da foto de referência, combinada OBRIGATORIAMENTE com uma peça da parte de baixo (calça feminina elegante / calça jeans de cintura alta) em COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA (NUNCA da mesma cor da peça de cima, para que o robô do TikTok jamais confunda uma peça como continuação da outra!).\n` +
-          `- ${complementaryInfo.directiveTextPt}`
+        ? `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE CIMA MASCULINA (${form.productName || 'peça superior'}): O modelo veste a peça superior da Foto 1 com fidelidade 1:1 na EXATA COR da referência, combinada OBRIGATORIAMENTE com uma CALÇA COMPRIDA masculina 100% lisa (NUNCA bermuda; sem estampa, sem logotipo e sem texto) na cor contrastante exata da regra${thematicSceneLabel ? ` (${thematicSceneLabel})` : ''}.\n` +
+          `- ${complementaryInfo.directiveTextPt}\n` +
+          `- ${complementaryInfo.directiveTextEn}`
+        : `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE CIMA (${form.productName || 'peça superior'}): A modelo veste a peça superior da Foto 1 com máxima fidelidade 1:1 na EXATA COR da foto de referência, combinada OBRIGATORIAMENTE com uma peça da parte de baixo (calça feminina elegante / calça jeans de cintura alta) em COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA (NUNCA da mesma cor da peça de cima, para que o robô do TikTok jamais confunda uma peça como continuação da outra!).\n` +
+          `- ${complementaryInfo.directiveTextPt}\n` +
+          `- ${complementaryInfo.directiveTextEn}`
       : isLowerOnly
       ? isMale
-        ? `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE BAIXO MASCULINA (${form.productName}): O modelo veste a peça inferior da Foto 1 com fidelidade 1:1 na EXATA COR da referência, combinada OBRIGATORIAMENTE com uma camisa, camiseta ou polo masculina complementar harmônica ao estilo da Foto 2 (${thematicSceneLabel || 'look masculino'}) SEMPRE EM COR CONTRASTANTE (NUNCA da mesma cor da calça/bermuda: se a calça for preta/escura, camisa/camiseta clara como branca, off-white ou bege; se a calça for branca/clara, camisa/camiseta escura como preta, marinho ou verde militar).\n` +
-          `- ${complementaryInfo.directiveTextPt}`
-        : `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE BAIXO (${form.productName}): A modelo veste a peça inferior da Foto 1 com máxima fidelidade 1:1 na EXATA COR da foto de referência, combinada OBRIGATORIAMENTE com uma parte de cima (blusa feminina elegante ou top/cropped de caimento limpo) em COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA (NUNCA da mesma cor da peça de baixo, para que o robô do TikTok jamais confunda uma peça como continuação da outra!).\n` +
-          `- ${complementaryInfo.directiveTextPt}`
+        ? `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE BAIXO MASCULINA (${form.productName || 'peça inferior'}): O modelo veste a peça inferior da Foto 1 com fidelidade 1:1 na EXATA COR da referência, combinada OBRIGATORIAMENTE com uma CAMISETA masculina 100% lisa (sem estampa, sem logotipo e sem texto) na cor contrastante exata da regra${thematicSceneLabel ? ` (${thematicSceneLabel})` : ''}.\n` +
+          `- ${complementaryInfo.directiveTextPt}\n` +
+          `- ${complementaryInfo.directiveTextEn}`
+        : `- O PRODUTO DA FOTO 1 É UMA PEÇA DA PARTE DE BAIXO (${form.productName || 'peça inferior'}): A modelo veste a peça inferior da Foto 1 com máxima fidelidade 1:1 na EXATA COR da foto de referência, combinada OBRIGATORIAMENTE com uma parte de cima (blusa feminina elegante ou top/cropped de caimento limpo) em COR CONTRASTANTE MAS QUE COMBINE E FIQUE HARMÔNICA (NUNCA da mesma cor da peça de baixo, para que o robô do TikTok jamais confunda uma peça como continuação da outra!).\n` +
+          `- ${complementaryInfo.directiveTextPt}\n` +
+          `- ${complementaryInfo.directiveTextEn}`
       : `- Reproduza com máxima fidelidade 1:1 o produto da Foto 1 na sua cor exata de referência.\n` +
-        `- ${complementaryInfo.directiveTextPt}` +
+        `- ${complementaryInfo.directiveTextPt}\n` +
+        `- ${complementaryInfo.directiveTextEn}` +
         (dressDetailDirective ? `\n${dressDetailDirective}` : '');
 
     const galleryFaceFramingRule2Img = isFaceVisible
@@ -1301,7 +1669,7 @@ ${noBagDirectivePt}${noBagDirectiveEn}
 2. FOTO 2 (MODELO E CENÁRIO BASE ABSOLUTO — PRESERVAÇÃO INTEGRAL 1:1):
 ${modelSubjectRule}
 ${galleryFaceFramingRule2Img}
-- ÚNICA MUDANÇA PERMITIDA: Substituir a roupa anunciada da Foto 2 pela peça completa da Foto 1 (com peça complementar obrigatoriamente em COR CONTRASTANTE caso a peça anunciada seja só de cima ou só de baixo).
+- ÚNICA MUDANÇA PERMITIDA: Substituir a roupa anunciada da Foto 2 pela peça completa da Foto 1${isDressOrOnePiece ? '' : ' (e, caso a peça complementar original da Foto 2 tenha a mesma cor ou tom parecido com a peça da Foto 1, trocar obrigatoriamente a cor dessa peça complementar para uma cor contrastante e harmônica)'}.
 - REILUMINAÇÃO & ZERO BORDA DE RECORTE: A peça colocada no modelo deve assumir 100% a iluminação, temperatura de cor e sombras do ambiente da Foto 2, sem contorno branco ou aspecto colado.${scenario24FlashRulePt}
 
 ${form.ultraRealism ? 'Qualidade fotográfica autêntica e crua sem filtros.' : 'Qualidade fotográfica autêntica de smartphone/câmera comercial, textura real da pele e tecido nítido.'}`;
@@ -1310,8 +1678,8 @@ ${form.ultraRealism ? 'Qualidade fotográfica autêntica e crua sem filtros.' : 
       galleryModelPrompt = `${resolvedPriorityBlock || priorityOverrideBlock}FOTOGRAFIA COMERCIAL REALISTA VERTICAL 9:16 (1080x1920) EM EXPOSIÇÃO ÚNICA NATIVA:
 
 1. FOTO 1 (PRODUTO — PEÇA DE ROUPA COM FIDELIDADE 100% DE CIMA A BAIXO):
-- ${isMale ? 'Vestir o modelo' : 'Vestir a modelo'} com a roupa da Foto 1 com fidelidade absoluta 1:1 do topo até a barra inferior (mesma cor exata, mesmo padrão de estampa sem alterar os desenhos, mesma textura do tecido, mesmas linhas de costura, recortes, babados, pregas, caimento, formato da saia/barra, comprimento exato da peça, decote, alças e mangas).
-- PROIBIÇÃO TOTAL DE ALTERAR COMPRIMENTO (NEM ALONGAR NEM ENCURTAR): O comprimento de qualquer roupa (inclusive vestido) é sempre 100% definido pela foto de referência. É TERMINANTEMENTE PROIBIDO encurtar ou alongar a peça, comer ou cortar a parte de baixo do vestido/saia, mudar o formato da barra, omitir costuras ou modificar a estampa/textura em qualquer parte da peça (nem na parte de cima nem na parte de baixo).
+- ${isMale ? 'Vestir o modelo' : 'Vestir a modelo'} com a roupa da Foto 1 com fidelidade absoluta 1:1 do topo até a barra inferior (mesma cor exata, mesmo padrão de estampa sem alterar os desenhos, mesma textura do tecido, mesmas linhas de costura, recortes, babados, pregas, caimento, formato da barra, comprimento exato da peça, decote, alças e mangas).
+- PROIBIÇÃO TOTAL DE ALTERAR COMPRIMENTO (NEM ALONGAR NEM ENCURTAR): O comprimento de qualquer roupa é sempre 100% definido pela foto de referência. É TERMINANTEMENTE PROIBIDO encurtar ou alongar a peça, comer ou cortar a parte de baixo da roupa, mudar o formato da barra, omitir costuras ou modificar a estampa/textura em qualquer parte da peça (nem na parte de cima nem na parte de baixo).
 ${garmentTypeInstruction}${productInfoSpec.hasInfo ? `\n${productInfoSpec.promptBlockPt}` : ''}
 - Calçado nos pés: ${shoeInfo.name} (${shoeInfo.description}), descartando qualquer tênis ou sapato original da Foto 2 caso os pés fiquem visíveis pelo comprimento original da peça (NUNCA encurte, suba ou alongue a barra da peça da Foto 1 para mostrar ou esconder os pés/calçado!).
 - REGRA CRÍTICA DE ISOLAMENTO TOTAL DA FOTO 1: Da Foto 1 (produto), use APENAS a peça de roupa e tecido. Ignore 100% o rosto, cabeça, corpo, tatuagens ou fundo da pessoa da Foto 1. PELE 100% LIMPA, ZERO TATUAGENS.
@@ -1376,7 +1744,7 @@ ${complementaryInfo.directiveTextEn}
 ## 8. FIDELIDADE ABSOLUTA E SOBERANA AO PRODUTO ANEXADO (1:1 DE CIMA A BAIXO — ZERO ALTERAÇÃO DE COSTURAS, ESTAMPA OU COMPRIMENTO)
 A foto da peça anexada pelo usuário é a referência soberana e inviolável da roupa (venda real TikTok Shop).
 Reproduza a roupa 1:1 com máxima fidelidade em TODA a sua extensão (tanto na parte superior quanto na parte inferior): mesma cor exata, tonalidade, mesmo padrão de estampa (mesmos motivos, escala e posição da estampa), mesma textura do tecido, modelagem, formato da saia e da barra, comprimento exato visual da peça sem encurtar nem alongar, decote, alças, mangas, rendas, transparências, linhas de costura, babados, pregas, botões e recortes.
-${imageLengthRule ? `${imageLengthRule}\n` : ''}${imageSlitRule ? `${imageSlitRule}\n` : ''}${productInfoSpec.hasInfo ? `${productInfoSpec.promptBlockPt}\n` : ''}É TERMINANTEMENTE PROIBIDO encurtar ou alongar a peça, comer/cortar a parte de baixo do vestido, alterar costuras, mudar a estampa ou modificar o formato ou comprimento da peça em qualquer parte dela.
+${imageLengthRule ? `${imageLengthRule}\n` : ''}${imageSlitRule ? `${imageSlitRule}\n` : ''}${productInfoSpec.hasInfo ? `${productInfoSpec.promptBlockPt}\n` : ''}É TERMINANTEMENTE PROIBIDO encurtar ou alongar a peça, comer/cortar a parte de baixo da roupa, alterar costuras, mudar a estampa ou modificar o formato ou comprimento da peça em qualquer parte dela.
 A roupa deve vestir anatomicamente o corpo ${isPlusSize ? 'genuinamente PLUS SIZE' : 'do(a) modelo'} sem jamais redesenhar ou descaracterizar o produto.`;
 
   return {
@@ -1526,7 +1894,9 @@ export function buildAnaMariaConciseVideoPrompt(params: {
   const complementaryInfo = detectComplementaryGarment(
     params.productName,
     params.additionalInstructions,
-    params.influencer
+    params.influencer,
+    params.dressInspection,
+    params.productInfo
   );
   const isUpperOnly = complementaryInfo.type === 'upper_only';
 
@@ -1745,7 +2115,9 @@ Adapte toda a execução para o modelo masculino da imagem de referência, prese
   const complementaryInfo = detectComplementaryGarment(
     params.productName,
     params.additionalInstructions,
-    params.influencer
+    params.influencer,
+    params.dressInspection,
+    params.productInfo
   );
   const isUpperOnly = complementaryInfo.type === 'upper_only';
 
