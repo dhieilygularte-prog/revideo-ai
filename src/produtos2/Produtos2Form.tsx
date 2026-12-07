@@ -131,11 +131,18 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
   const [speechesError, setSpeechesError] = useState<string | null>(null);
   const [copiedSpeechKey, setCopiedSpeechKey] = useState<string | null>(null);
   const [usedFormBankCopyIds, setUsedFormBankCopyIds] = useState<string[]>([]);
+  const [highlightedPendingSection, setHighlightedPendingSection] = useState<
+    'info' | 'price' | 'photos' | 'generate' | null
+  >(null);
   const recognitionRef = useRef<any>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRefs = useRef<{ [key: string]: HTMLInputElement | null }>({});
   const debounceTimerRef = useRef<number | null>(null);
   const instructionsTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const productInfoSectionRef = useRef<HTMLDivElement | null>(null);
+  const realPriceSectionRef = useRef<HTMLDivElement | null>(null);
+  const photosSectionRef = useRef<HTMLDivElement | null>(null);
+  const generateVideoSectionRef = useRef<HTMLDivElement | null>(null);
 
 
   const currentSceneMode: Produtos2SceneMode = form.sceneMode || '1_cena_10s_4f';
@@ -1023,16 +1030,22 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
     form.finalSelectedSpeech?.trim()
   );
 
+  const isNoSpeech = form.speechMode === 'sem_fala';
+  const hasRequiredInfo = Boolean(form.productInfo.trim() || form.productName.trim());
+  const hasLeilaoPrice = currentSceneMode !== 'modo_leilao' || Boolean(form.realPrice && form.realPrice > 0);
+  const hasAnySpeechSource = Boolean(
+    currentSceneMode === 'modo_leilao'
+      ? form.speechesGenerated || form.leilaoSpeech
+      : form.speechesGenerated || form.userSpeech || form.bancoCopy || form.bancoCopy2 || form.auroraCopy
+  );
+
   const canGenerateVideo =
     !isViewOnly &&
     !isProcessing &&
     !isMicRecording &&
-    Boolean(
-      currentSceneMode === 'modo_leilao'
-        ? (form.speechesGenerated || form.leilaoSpeech) && (form.realPrice && form.realPrice > 0)
-        : form.speechesGenerated || form.userSpeech || form.bancoCopy || form.bancoCopy2 || form.auroraCopy
-    ) &&
-    hasSelectedSpeech &&
+    hasRequiredInfo &&
+    hasLeilaoPrice &&
+    (isNoSpeech || (hasAnySpeechSource && hasSelectedSpeech)) &&
     totalPhotosCount > 0;
 
   return (
@@ -1225,8 +1238,13 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
         {/* 1. Informações do Produto */}
         <div
+          ref={productInfoSectionRef}
           className={`md:col-span-12 p-4 rounded-2xl transition-all duration-300 space-y-2 ${
             isInfoFilled ? activeAutoCardClass : normalCardClass
+          } ${
+            highlightedPendingSection === 'info'
+              ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-zinc-950'
+              : ''
           }`}
         >
           <label className="text-xs font-bold flex items-center justify-between">
@@ -1478,7 +1496,14 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
 
         {/* Campo Preço real do produto (Obrigatório no Modo Leilão) */}
         {currentSceneMode === 'modo_leilao' && (
-          <div className="md:col-span-12 p-4 rounded-2xl bg-amber-950/30 border border-amber-500/50 shadow-lg space-y-3 animate-fade-in">
+          <div
+            ref={realPriceSectionRef}
+            className={`md:col-span-12 p-4 rounded-2xl bg-amber-950/30 border border-amber-500/50 shadow-lg space-y-3 animate-fade-in ${
+              highlightedPendingSection === 'price'
+                ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-zinc-950'
+                : ''
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <label className="text-sm font-black text-amber-300 flex items-center gap-2">
@@ -1723,6 +1748,27 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
               onClick={() => {
                 if (isViewOnly) return;
                 onChange((prev) => ({ ...prev, speechMode: 'sem_fala' }));
+                setSpeechesError(null);
+                window.setTimeout(() => {
+                  let targetEl: HTMLElement | null = null;
+                  let focusKey: 'info' | 'price' | 'photos' | 'generate' = 'generate';
+                  if (!form.productInfo.trim() && !form.productName.trim()) {
+                    targetEl = productInfoSectionRef.current;
+                    focusKey = 'info';
+                  } else if (currentSceneMode === 'modo_leilao' && !(form.realPrice && form.realPrice > 0)) {
+                    targetEl = realPriceSectionRef.current;
+                    focusKey = 'price';
+                  } else if (totalPhotosCount === 0) {
+                    targetEl = photosSectionRef.current;
+                    focusKey = 'photos';
+                  } else {
+                    targetEl = generateVideoSectionRef.current;
+                    focusKey = 'generate';
+                  }
+                  targetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  setHighlightedPendingSection(focusKey);
+                  window.setTimeout(() => setHighlightedPendingSection(null), 1800);
+                }, 60);
               }}
               className={`py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 form.speechMode === 'sem_fala'
@@ -1904,8 +1950,13 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
 
         {/* 11. Imagens do Produto (Upload múltiplo + Variações/Cores) */}
         <div
+          ref={photosSectionRef}
           className={`md:col-span-12 p-4 rounded-2xl transition-all duration-300 space-y-3 ${
             isPhotosFilled ? activeAutoCardClass : normalCardClass
+          } ${
+            highlightedPendingSection === 'photos'
+              ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-zinc-950'
+              : ''
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2102,49 +2153,49 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
       </div>
 
       {/* ===================================================================== */}
-      {/* 13. BOTÃO GERAR FALAS                                                 */}
+      {/* 13. BOTÃO GERAR FALAS (Oculto quando "Sem fala" estiver selecionado)  */}
       {/* ===================================================================== */}
-      <div className="pt-2 space-y-3">
+      {!isNoSpeech && (
+        <div className="pt-2 space-y-3">
+          <button
+            type="button"
+            onClick={handleGenerateSpeeches}
+            disabled={!canGenerateSpeeches || isGeneratingSpeeches || isMicRecording || isViewOnly}
+            className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-sky-600 hover:from-emerald-500 hover:via-teal-500 hover:to-sky-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-sm sm:text-base shadow-xl shadow-emerald-950/50 flex items-center justify-center gap-3 transition-all cursor-pointer"
+          >
+            {isGeneratingSpeeches ? (
+              <>
+                <RefreshCw className="w-5 h-5 animate-spin" />
+                <span>Gerando Falas...</span>
+              </>
+            ) : (
+              <>
+                <Wand2 className="w-5 h-5" />
+                <span>
+                  {form.speechesGenerated ? 'REGERAR FALAS' : 'GERAR FALAS'}
+                </span>
+              </>
+            )}
+          </button>
 
-
-        <button
-          type="button"
-          onClick={handleGenerateSpeeches}
-          disabled={!canGenerateSpeeches || isGeneratingSpeeches || isMicRecording || isViewOnly}
-          className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-sky-600 hover:from-emerald-500 hover:via-teal-500 hover:to-sky-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-sm sm:text-base shadow-xl shadow-emerald-950/50 flex items-center justify-center gap-3 transition-all cursor-pointer"
-        >
-          {isGeneratingSpeeches ? (
-            <>
-              <RefreshCw className="w-5 h-5 animate-spin" />
-              <span>Gerando Falas...</span>
-            </>
-          ) : (
-            <>
-              <Wand2 className="w-5 h-5" />
-              <span>
-                {form.speechesGenerated ? 'REGERAR FALAS' : 'GERAR FALAS'}
-              </span>
-            </>
+          {!isViewOnly && !canGenerateSpeeches && (
+            <p className="text-center text-[11px] text-amber-300/90">
+              * Preencha as Informações do Produto ou o Nome do Produto acima para liberar a geração das falas.
+            </p>
           )}
-        </button>
 
-        {!isViewOnly && !canGenerateSpeeches && (
-          <p className="text-center text-[11px] text-amber-300/90">
-            * Preencha as Informações do Produto ou o Nome do Produto acima para liberar a geração das falas.
-          </p>
-        )}
-
-        {speechesError && (
-          <p className="text-center text-xs text-rose-400 font-semibold">
-            {speechesError}
-          </p>
-        )}
-      </div>
+          {speechesError && (
+            <p className="text-center text-xs text-rose-400 font-semibold">
+              {speechesError}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* ===================================================================== */}
-      {/* 14. ESCOLHA SUA FALA PREFERIDA                                        */}
+      {/* 14. ESCOLHA SUA FALA PREFERIDA (Apenas quando "Com fala")             */}
       {/* ===================================================================== */}
-      {(form.speechesGenerated || form.userSpeech || form.bancoCopy || form.bancoCopy2 || form.auroraCopy) && (
+      {!isNoSpeech && (form.speechesGenerated || form.userSpeech || form.bancoCopy || form.bancoCopy2 || form.auroraCopy) && (
         <div className="p-5 sm:p-6 rounded-2xl bg-zinc-950/95 border border-emerald-500/40 shadow-2xl space-y-4 animate-fade-in">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-800 pb-3">
             <div>
@@ -3045,7 +3096,14 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
       {/* ===================================================================== */}
       {/* 15. BOTÃO GERAR VÍDEO (Storyboard + Prompt Veo 3)                     */}
       {/* ===================================================================== */}
-      <div className="pt-2 space-y-4">
+      <div
+        ref={generateVideoSectionRef}
+        className={`pt-2 space-y-4 rounded-2xl transition-all duration-300 ${
+          highlightedPendingSection === 'generate'
+            ? 'ring-2 ring-emerald-400 ring-offset-2 ring-offset-zinc-950 p-2'
+            : ''
+        }`}
+      >
         {isProcessing && (
           <ProgressBar
             currentStep="generating_images"
@@ -3073,7 +3131,9 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
               <RefreshCw className="w-5 h-5 animate-spin" />
               <span>
                 {isTwoScenes
-                  ? 'Gerando 2 Storyboards (6 Quadros Cada) + 2 Prompts do Veo 3...'
+                  ? `Gerando 2 Storyboards (6 Quadros Cada) + 2 Prompts do Veo 3${isNoSpeech ? ' (Sem Fala)' : ''}...`
+                  : isNoSpeech
+                  ? 'Gerando Storyboard + Prompt do Veo 3 (Sem Fala)...'
                   : 'Gerando Storyboard 9 Cenas + Prompt do Veo 3 com a Fala Escolhida...'}
               </span>
             </>
@@ -3081,28 +3141,44 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
             <>
               <Sparkles className="w-5 h-5" />
               <span>
-                Gerar Vídeo com a Fala Selecionada (
-                {form.selectedSpeechOption === 'user_speech'
-                  ? 'Fala do Usuário'
-                  : is10sSingle && form.selectedSpeechOption === 'banco1'
-                  ? 'Fala 1 — Banco'
-                  : is10sSingle && form.selectedSpeechOption === 'banco2'
-                  ? 'Fala 2 — Banco'
-                  : is10sSingle
-                  ? 'Fala 3 — Aurora Copy'
-                  : 'Fala 1 — Aurora Copy'}
-                )
+                {isNoSpeech ? (
+                  'Gerar Vídeo (Sem Fala — Apenas Trilha/Ambiente)'
+                ) : (
+                  <>
+                    Gerar Vídeo com a Fala Selecionada (
+                    {form.selectedSpeechOption === 'user_speech'
+                      ? 'Fala do Usuário'
+                      : is10sSingle && form.selectedSpeechOption === 'banco1'
+                      ? 'Fala 1 — Banco'
+                      : is10sSingle && form.selectedSpeechOption === 'banco2'
+                      ? 'Fala 2 — Banco'
+                      : is10sSingle
+                      ? 'Fala 3 — Aurora Copy'
+                      : 'Fala 1 — Aurora Copy'}
+                    )
+                  </>
+                )}
               </span>
             </>
           )}
         </button>
 
-        {!form.speechesGenerated && !form.userSpeech && !form.bancoCopy && !form.bancoCopy2 && !form.auroraCopy && (
+        {!isNoSpeech && !form.speechesGenerated && !form.userSpeech && !form.bancoCopy && !form.bancoCopy2 && !form.auroraCopy && (
           <p className="text-center text-[11px] text-zinc-400 mt-2">
             * Clique primeiro em <strong>"GERAR FALAS"</strong> acima para comparar e selecionar a fala preferida do seu vídeo.
           </p>
         )}
-        {(form.speechesGenerated || form.userSpeech || form.bancoCopy || form.bancoCopy2 || form.auroraCopy) && !isPhotosFilled && (
+        {!hasRequiredInfo && (
+          <p className="text-center text-[11px] text-amber-300/90 mt-2">
+            * Preencha as Informações do Produto ou o Nome do Produto acima para liberar a geração do vídeo.
+          </p>
+        )}
+        {hasRequiredInfo && !hasLeilaoPrice && (
+          <p className="text-center text-[11px] text-amber-300/90 mt-2">
+            * Informe o Preço real do produto no Modo Leilão para liberar a geração do vídeo.
+          </p>
+        )}
+        {hasRequiredInfo && hasLeilaoPrice && (isNoSpeech || hasAnySpeechSource) && !isPhotosFilled && (
           <p className="text-center text-[11px] text-amber-300/90 mt-2">
             * Anexe pelo menos 1 foto do produto nas variações para liberar a geração do vídeo.
           </p>

@@ -1367,7 +1367,7 @@ export async function runProdutos2AchadinhosPipeline(params: {
     subMode: 'produtos_geral',
     maleSubOption: 'calcados',
     duration: 10,
-    speechMode: 'com_fala',
+    speechMode: form.speechMode || 'com_fala',
     framing: form.framing,
     scenario: form.scenario,
     influencerResolved: form.influencer || 'Mulher',
