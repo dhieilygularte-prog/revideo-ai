@@ -122,6 +122,7 @@ export default function App() {
     clientGender: 'Unissex',
     speechMode: 'com_fala',
     framing: 'com_rosto',
+    imageAngle: 'corpo_inteiro',
     scenario: 'padrao_uso',
     variations: [
       {
@@ -1805,6 +1806,7 @@ export default function App() {
       speechMode: 'com_fala',
       useSpeechIntro: produtos2Form.useSpeechIntro ?? produtos2Result.useSpeechIntro,
       framing: produtos2Form.framing || produtos2Result.framing || 'com_rosto',
+      imageAngle: produtos2Form.imageAngle || produtos2Result.imageAngle || 'corpo_inteiro',
       scenario: produtos2Form.scenario || produtos2Result.scenario || 'padrao_uso',
       clientGender: produtos2Form.clientGender || produtos2Result.clientGender || 'Unissex',
       additionalInstructions:
@@ -2160,6 +2162,7 @@ export default function App() {
       clientGender: 'Unissex',
       speechMode: 'com_fala',
       framing: 'com_rosto',
+      imageAngle: 'corpo_inteiro',
       scenario: 'padrao_uso',
       variations: [
         {
@@ -2208,6 +2211,7 @@ export default function App() {
       speechMode: item.result.speechMode || prev.speechMode,
       useSpeechIntro: item.result.useSpeechIntro ?? prev.useSpeechIntro,
       framing: item.result.framing || prev.framing,
+      imageAngle: item.result.imageAngle || prev.imageAngle || 'corpo_inteiro',
       scenario: item.result.scenario || prev.scenario,
       clientGender: item.result.clientGender || prev.clientGender,
       finalSelectedSpeech: item.result.finalCopy || prev.finalSelectedSpeech,

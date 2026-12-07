@@ -752,7 +752,8 @@ export async function auditProdutos2Storyboard(params: {
         ? sanitizeProductLockForVariations(productLock, variations, productName)
         : productLock;
 
-    const targetQCount = scenes.length === 4 ? 4 : scenes.length === 6 ? 6 : 9;
+    const targetQCount =
+      scenes.length === 1 ? 1 : scenes.length === 4 ? 4 : scenes.length === 6 ? 6 : 9;
     const hasVarPhotos = compressedVariations.some((v) => v.photos.length > 0);
     // Evita enviar duplicatas em productPhotosBase64 quando compressedVariations já carrega as mesmas fotos
     const res = await fetch('/api/produtos2-audit-storyboard', {
@@ -782,7 +783,8 @@ export async function auditProdutos2Storyboard(params: {
     console.warn('Aviso ao auditar quadrantes do storyboard:', err);
   }
 
-  const fallbackCount = scenes.length === 4 ? 4 : scenes.length === 6 ? 6 : 9;
+  const fallbackCount =
+    scenes.length === 1 ? 1 : scenes.length === 4 ? 4 : scenes.length === 6 ? 6 : 9;
   // Fallback determinístico caso a rota de auditoria esteja indisponível
   return {
     audit: {
@@ -1457,12 +1459,20 @@ export async function runProdutos2Pipeline(params: {
     return runProdutos2AchadinhosPipeline(params);
   }
 
+  const isSingleFrame = sceneMode === '1_cena_10s_1f';
   const is4Scenes = sceneMode === '1_cena_10s_4f';
   const is6Scenes = sceneMode === '1_cena_10s_6f';
   const isTwoScenes = sceneMode === '2_cenas_10s';
   const effectiveDuration: Produtos2Duration =
     sceneMode === '1_cena_15s' ? 15 : form.duration === 8 ? 8 : 10;
-  const targetSceneCount: 4 | 6 | 9 = is4Scenes ? 4 : (is6Scenes || isTwoScenes) ? 6 : 9;
+  const targetSceneCount: 1 | 4 | 6 | 9 = isSingleFrame
+    ? 1
+    : is4Scenes
+    ? 4
+    : is6Scenes || isTwoScenes
+    ? 6
+    : 9;
+  const resolvedImageAngle = form.imageAngle || 'corpo_inteiro';
 
   onProgress?.(8, '1/6 Identificando produto, nicho e especificações...');
 
@@ -1560,6 +1570,8 @@ export async function runProdutos2Pipeline(params: {
     30,
     isTwoScenes
       ? '3/6 Dividindo fala em 2 partes e planejando as 6 cenas da Cena 1...'
+      : isSingleFrame
+      ? '3/6 Construindo Mapa Visual da Copy, Product Lock e Enquadramento da Imagem Única 9:16...'
       : is4Scenes
       ? '3/6 Construindo Mapa Visual da Copy, Product Lock e 4 Cenas (Grade 2x2)...'
       : is6Scenes
@@ -1582,6 +1594,7 @@ export async function runProdutos2Pipeline(params: {
     influencerResolved: resolvedInfluencer,
     clientGender: form.clientGender,
     framing: form.framing,
+    imageAngle: resolvedImageAngle,
     scenario: form.scenario,
     additionalInstructions: form.additionalInstructions,
     variationNames,
@@ -1623,6 +1636,7 @@ export async function runProdutos2Pipeline(params: {
         clientGender: form.clientGender,
         speechMode: form.speechMode,
         framing: form.framing,
+        imageAngle: resolvedImageAngle,
         scenario: form.scenario,
         additionalInstructions: form.additionalInstructions,
         variations: (form.variations || []).map((v) => ({ name: v.name, photosCount: v.photos?.length || 0 })),
@@ -1755,7 +1769,7 @@ export async function runProdutos2Pipeline(params: {
   const isUserCopy = form.selectedSpeechOption === 'user_speech' || Boolean(form.customCopy && form.customCopy.trim());
   const isAurora = form.selectedSpeechOption === 'aurora_copy' || form.copyEngine === 'aurora_copy';
 
-  if ((sceneMode === '1_cena_10s' || sceneMode === '1_cena_10s_4f' || sceneMode === '1_cena_10s_6f') && !isUserCopy && !isAurora) {
+  if ((sceneMode === '1_cena_10s_1f' || sceneMode === '1_cena_10s' || sceneMode === '1_cena_10s_4f' || sceneMode === '1_cena_10s_6f') && !isUserCopy && !isAurora) {
     finalCopy = calibrateCopyToTargetWindow({
       copy: finalCopy,
       duration: form.duration,
@@ -1784,6 +1798,7 @@ export async function runProdutos2Pipeline(params: {
     visualMap,
     avatarDescription,
     framing: form.framing,
+    imageAngle: resolvedImageAngle,
     scenarioDescription,
     scenes,
     productInfo: form.productInfo,
@@ -1801,6 +1816,8 @@ export async function runProdutos2Pipeline(params: {
     isTwoScenes ? 42 : 52,
     isTwoScenes
       ? '4/6 Gerando Storyboard da Cena 1 (6 quadros numerados 1080x1920)...'
+      : isSingleFrame
+      ? '4/6 Gerando Imagem Única 9:16 em alta resolução (1080x1920)...'
       : is4Scenes
       ? '4/6 Gerando Storyboard 2x2 (4 cenas em alta resolução 1080x1920)...'
       : is6Scenes
@@ -1832,6 +1849,8 @@ export async function runProdutos2Pipeline(params: {
       isTwoScenes ? 56 : 78,
       isTwoScenes
         ? 'Fiscalizando fidelidade do produto nos 6 quadrantes da Cena 1...'
+        : isSingleFrame
+        ? '5/6 Fiscalizando fidelidade do produto na Imagem Única 9:16...'
         : is4Scenes
         ? '5/6 Fiscalizando fidelidade do produto nos 4 quadrantes do Storyboard 2x2...'
         : is6Scenes
@@ -1905,6 +1924,7 @@ export async function runProdutos2Pipeline(params: {
     finalCopy,
     influencerResolved: resolvedInfluencer,
     framing: form.framing,
+    imageAngle: resolvedImageAngle,
     productLock,
     avatarDescription,
     scenarioDescription,
@@ -1927,7 +1947,7 @@ export async function runProdutos2Pipeline(params: {
       : form.selectedSpeechOption === 'banco2'
       ? 'Banco de Copies (Opção 2)'
       : form.selectedSpeechOption === 'banco1'
-      ? (sceneMode === '1_cena_10s' || sceneMode === '1_cena_10s_4f' || sceneMode === '1_cena_10s_6f')
+      ? (sceneMode === '1_cena_10s_1f' || sceneMode === '1_cena_10s' || sceneMode === '1_cena_10s_4f' || sceneMode === '1_cena_10s_6f')
         ? 'Banco de Copies (Opção 1)'
         : 'Aurora Copy'
       : copySourceLabel;
@@ -2210,7 +2230,9 @@ export async function runProdutos2Pipeline(params: {
     100,
     isTwoScenes
       ? 'Concluído! Storyboards das Cenas 1 e 2 (6 quadros cada) e Prompts Veo 3 gerados com sucesso.'
-      : 'Concluído! Storyboard 9 cenas auditado e Prompt do Veo 3 gerados com sucesso.'
+      : isSingleFrame
+      ? 'Concluído! Imagem Única 9:16 auditada e Prompt do Veo 3 gerados com sucesso.'
+      : 'Concluído! Storyboard auditado e Prompt do Veo 3 gerados com sucesso.'
   );
 
   return {
@@ -2224,6 +2246,7 @@ export async function runProdutos2Pipeline(params: {
     speechMode: form.speechMode,
     useSpeechIntro: form.useSpeechIntro,
     framing: form.framing,
+    imageAngle: resolvedImageAngle,
     scenario: form.scenario,
     influencerResolved: resolvedInfluencer,
     clientGender: form.clientGender,
@@ -2426,6 +2449,8 @@ export async function regenerateProdutos2Storyboard(params: {
     (isTargetScene2 && result.scene2
       ? result.scene2.storyboardAudit?.correctionPrompt
       : result.storyboardAudit?.correctionPrompt) || '';
+  const isSingleFrame =
+    result.sceneMode === '1_cena_10s_1f' || (targetScenes && targetScenes.length === 1);
   const is6Scenes = result.sceneMode === '1_cena_10s_6f' || (targetScenes && targetScenes.length === 6);
   const is4Scenes = result.sceneMode === '1_cena_10s_4f' || (targetScenes && targetScenes.length === 4);
 
@@ -2488,7 +2513,7 @@ REGRAS ESTRITAS DE PRESERVAÇÃO E EXECUÇÃO:
     previousStoryboardImageBase64: targetPrevImageUrl,
     correctionPrompt: combinedCorrection || undefined,
     aiProfile,
-    sceneCount: is4Scenes ? 4 : (is6Scenes || isTwoScenes) ? 6 : 9,
+    sceneCount: isSingleFrame ? 1 : is4Scenes ? 4 : (is6Scenes || isTwoScenes) ? 6 : 9,
     aspectRatio: '9:16',
   });
 
@@ -2527,7 +2552,7 @@ REGRAS ESTRITAS DE PRESERVAÇÃO E EXECUÇÃO:
       previousStoryboardImageBase64: genRes.imageUrl,
       correctionPrompt: autoRetryCorrection || undefined,
       aiProfile,
-      sceneCount: is4Scenes ? 4 : (is6Scenes || isTwoScenes) ? 6 : 9,
+      sceneCount: isSingleFrame ? 1 : is4Scenes ? 4 : (is6Scenes || isTwoScenes) ? 6 : 9,
       aspectRatio: '9:16',
     });
     if (retryRes.imageUrl) {

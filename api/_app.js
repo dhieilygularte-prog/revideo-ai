@@ -5910,6 +5910,7 @@ app.post("/api/produtos2-planning", async (req, res) => {
       clientGender,
       speechMode,
       framing,
+      imageAngle = "corpo_inteiro",
       scenario,
       additionalInstructions,
       variations = [],
@@ -6658,7 +6659,7 @@ DURA\xC7\xC3O: ${duration}s | FA\xC7A ENTRE ${duration === 8 ? "130 e 160" : "19
         console.warn("Falha no motor Aurora Copy, fallback para copy-base:", auroraErr?.message || auroraErr);
       }
     }
-    const expectedSceneCount = Number(req.body.sceneCount) === 4 ? 4 : Number(req.body.sceneCount) === 6 ? 6 : 9;
+    const expectedSceneCount = Number(req.body.sceneCount) === 1 ? 1 : Number(req.body.sceneCount) === 4 ? 4 : Number(req.body.sceneCount) === 6 ? 6 : 9;
     const scenePartIndex = Number(req.body.scenePartIndex) === 2 ? 2 : 1;
     const previousSceneContext = String(req.body.previousSceneContext || "").trim();
     const activeReqVars = Array.isArray(variations) ? variations.filter((v) => v && (v.photosCount > 0 || v.name)) : [];
@@ -6692,6 +6693,13 @@ DURA\xC7\xC3O: ${duration}s | FA\xC7A ENTRE ${duration === 8 ? "130 e 160" : "19
     - Cenas 2 a 4 (1.6-6.7s): Demonstra\xE7\xE3o pr\xE1tica dos principais recursos, facilidade de uso e benef\xEDcios reais.
     - Cena 5 (6.7-8.3s): Detalhe ou resultado satisfat\xF3rio do produto em a\xE7\xE3o.
     - Cena 6 (8.3-10.0s): Chamada para a\xE7\xE3o final (CTA) com o produto em destaque.` : "";
+    const imageAngleDesc = imageAngle === "parte_superior" ? "parte_superior (DO PEITO PARA CIMA: focar do peito/t\xF3rax para cima \u2014 cabe\xE7a/ombros/m\xE3os ou peito/pesco\xE7o se sem rosto \u2014 ideal para bon\xE9s, chap\xE9us, camisetas e camisas)" : imageAngle === "parte_inferior" ? "parte_inferior (DO PEITO PARA BAIXO: enquadrar do meio do peito/barriga at\xE9 os p\xE9s, sem mostrar cabe\xE7a ou rosto \u2014 ideal para cal\xE7as, bermudas e cal\xE7ados)" : "corpo_inteiro (CORPO INTEIRO: enquadramento completo da cabe\xE7a aos p\xE9s, ou do pesco\xE7o aos p\xE9s se sem rosto)";
+    const singleScene1fClause = expectedSceneCount === 1 ? `
+- MODO 1 CENA 10S \xB7 1 FRAME (IMAGEM \xDANICA 9:16 EM TELA CHEIA \u2014 SEM GRADE):
+  * Planeje EXATAMENTE 1 cena \xFAnica (number: 1, startTime: "0.0", endTime: "${duration}.0").
+  * Esta cena descreve a FOTOGRAFIA \xDANICA VERTICAL 9:16 que ser\xE1 animada continuamente no Veo / Flow.
+  * OBRIGAT\xD3RIO: O produto "${productName}" DEVE estar vis\xEDvel em destaque na Cena 1, respeitando rigorosamente o \xC2ngulo da imagem (${imageAngleDesc}) e o Enquadramento (${framing}).
+  * No campo "visualMap", mapeie os trechos da copy para "scenes": "1".` : "";
     const systemInstruction = buildProdutos2PlanningSystemPrompt();
     const charLimitNote = duration === 8 ? "M\xC1XIMO 199 CARACTERES COM ESPA\xC7OS" : duration === 15 ? "AT\xC9 335 CARACTERES COM ESPA\xC7OS" : "AT\xC9 225 CARACTERES COM ESPA\xC7OS";
     const isPackaged = isPackagedProductOnly(productName, productInfo);
@@ -6704,15 +6712,16 @@ DURA\xC7\xC3O: ${duration}s | FA\xC7A ENTRE ${duration === 8 ? "130 e 160" : "19
 - Informa\xE7\xF5es do produto (USO EXCLUSIVO PARA FALA/COPY \u2014 PROIBIDO USAR PARA INVENTAR CENAS VISUAIS OU ABRIR EMBALAGENS): ${productInfo || productName}${packagingPlanningWarning}
 - Copy-base selecionada (${isCustomCopy ? "PERSONALIZADA PELO USU\xC1RIO - N\xC3O ALTERAR" : copyEngine === "aurora_copy" ? "GERADA POR AURORA COPY (IA CRIATIVA)" : "DO BANCO VALIDADO - ADAPTAR M\xCDNIMO POSS\xCDVEL"}): "${activeCopy}"
 - Dura\xE7\xE3o no Veo: ${duration} segundos (${charLimitNote})
-- Quantidade obrigat\xF3ria de quadros no Storyboard: EXATAMENTE ${expectedSceneCount} cenas numeradas de 1 a ${expectedSceneCount} (${expectedSceneCount === 4 ? "grade 2x2: 2 colunas x 2 linhas" : expectedSceneCount === 6 ? "grade 2x3: 2 colunas x 3 linhas" : "grade 3x3: 3 colunas x 3 linhas"})
+- Quantidade obrigat\xF3ria de quadros no Storyboard: EXATAMENTE ${expectedSceneCount} cenas numeradas de 1 a ${expectedSceneCount} (${expectedSceneCount === 1 ? "IMAGEM \xDANICA 9:16 em tela cheia, SEM divis\xE3o em grade" : expectedSceneCount === 4 ? "grade 2x2: 2 colunas x 2 linhas" : expectedSceneCount === 6 ? "grade 2x3: 2 colunas x 3 linhas" : "grade 3x3: 3 colunas x 3 linhas"})
 - Influencer (quem aparece e voz): ${influencer}
 - G\xEAnero do cliente (vocativo): ${clientGender} (se feminino, usar "Amiga" ou "Gente", NUNCA usar "menina")
-- Modo de fala: ${speechMode} (locu\xE7\xE3o R\xC1PIDA E EUF\xD3RICA, com tom animado como se estivesse contando uma novidade imperd\xEDvel)
+- Modo de fala: ${speechMode} (${speechMode === "sem_fala" ? "SEM FALA / SEM LOCU\xC7\xC3O" : "locu\xE7\xE3o R\xC1PIDA E EUF\xD3RICA, com tom animado como se estivesse contando uma novidade imperd\xEDvel"})
 - Regra de frete gr\xE1tis: NUNCA mencione "frete gr\xE1tis" ou "frete gratuito" na fala, a menos que isso tenha sido informado diretamente nas informa\xE7\xF5es do produto.
-- Regra do primeiro quadro (Quadro 1 / Hook): O produto N\xC3O \xE9 obrigat\xF3rio no primeiro frame/cena 1 (est\xE1 100% liberado para ser um hook chamativo de rea\xE7\xE3o, express\xE3o de impacto, problema ou curiosidade sem o produto, salvo se o usu\xE1rio pedir explicitamente para mostrar o produto desde o in\xEDcio nas instru\xE7\xF5es adicionais). J\xE1 nos outros quadros (Cenas 2 em diante), a presen\xE7a do produto \xE9 estritamente obrigat\xF3ria e 100% fiel!
+- ${expectedSceneCount === 1 ? "Regra da Imagem \xDAnica (1 Frame): O produto DEVE obrigatoriamente aparecer em destaque j\xE1 nesta Cena 1 \xFAnica, fiel \xE0s fotos de refer\xEAncia." : "Regra do primeiro quadro (Quadro 1 / Hook): O produto N\xC3O \xE9 obrigat\xF3rio no primeiro frame/cena 1 (est\xE1 100% liberado para ser um hook chamativo de rea\xE7\xE3o, express\xE3o de impacto, problema ou curiosidade sem o produto, salvo se o usu\xE1rio pedir explicitamente para mostrar o produto desde o in\xEDcio nas instru\xE7\xF5es adicionais). J\xE1 nos outros quadros (Cenas 2 em diante), a presen\xE7a do produto \xE9 estritamente obrigat\xF3ria e 100% fiel!"}
 - Enquadramento: ${framing}
+- \xC2ngulo da imagem (OBRIGAT\xD3RIO RESPEITAR NO AVATAR E NAS CENAS): ${imageAngleDesc}
 - Cen\xE1rio: ${scenario === "padrao_uso" ? "Cen\xE1rio padr\xE3o de uso real do produto" : "Em casa (casa brasileira simples e aconchegante)"}
-- Instru\xE7\xF5es adicionais priorit\xE1rias: ${additionalInstructions || "Nenhuma"}${variationsClause}${twoScenesContinuityClause}${singleScene6fClause}
+- Instru\xE7\xF5es adicionais priorit\xE1rias: ${additionalInstructions || "Nenhuma"}${variationsClause}${twoScenesContinuityClause}${singleScene6fClause}${singleScene1fClause}
 
 Retorne APENAS um objeto JSON v\xE1lido com as chaves:
 {
@@ -6729,14 +6738,14 @@ Retorne APENAS um objeto JSON v\xE1lido com as chaves:
     {
       "number": 1,
       "startTime": "0.0",
-      "endTime": "${expectedSceneCount === 4 ? "2.5" : expectedSceneCount === 6 || duration === 15 ? "1.6" : "0.9"}",
+      "endTime": "${expectedSceneCount === 1 ? `${duration}.0` : expectedSceneCount === 4 ? "2.5" : expectedSceneCount === 6 || duration === 15 ? "1.6" : "0.9"}",
       "framing": "string",
       "action": "string",
       "cameraMovement": "string",
       "storyboardDescription": "string"
     }
   ]
-} (exatamente ${expectedSceneCount} cenas numeradas de 1 a ${expectedSceneCount} somando ${duration}.0s).`;
+} (exatamente ${expectedSceneCount} cena${expectedSceneCount === 1 ? "" : "s"} numerada${expectedSceneCount === 1 ? "" : "s"} de 1 a ${expectedSceneCount} somando ${duration}.0s).`;
     if (openAIProvider.isConfigured()) {
       const client = openAIProvider.getClient();
       const contentBlocks = [];
@@ -6907,11 +6916,12 @@ app.post("/api/produtos2-generate-storyboard", async (req, res) => {
     const isAchadinhos2 = isAchadinhosBlockNum === 2 || isAchadinhosBlockNum === 0 && (/MODO AURORA ACHADINHOS.*CENA 2/i.test(promptStr) || /Storyboard 2A\/2B\/2C|achadinhos_storyboard_2/i.test(promptStr));
     const isAchadinhos3 = isAchadinhosBlockNum === 3 || isAchadinhosBlockNum === 0 && (/MODO AURORA ACHADINHOS.*CENA 3/i.test(promptStr) || /Storyboard 3A\/3B\/3C|achadinhos_storyboard_3/i.test(promptStr));
     const isAchadinhosBlock = isAchadinhos1 || isAchadinhos2 || isAchadinhos3;
-    const isStrictlyVerticalMode = req.body.sceneMode === "1_cena_10s_4f" || req.body.sceneMode === "1_cena_10s_6f" || req.body.sceneMode === "1_cena_10s" || req.body.sceneMode === "1_cena_15s" || req.body.sceneMode === "2_cenas_10s" || isLeilaoMode || req.body.aspectRatio === "9:16" && !isAchadinhosBlock;
+    const isStrictlyVerticalMode = req.body.sceneMode === "1_cena_10s_1f" || req.body.sceneMode === "1_cena_10s_4f" || req.body.sceneMode === "1_cena_10s_6f" || req.body.sceneMode === "1_cena_10s" || req.body.sceneMode === "1_cena_15s" || req.body.sceneMode === "2_cenas_10s" || isLeilaoMode || req.body.aspectRatio === "9:16" && !isAchadinhosBlock;
     const isLandscapeStoryboard = (isAchadinhosBlock || req.body.aspectRatio === "16:9" && !isLeilaoMode) && !isStrictlyVerticalMode;
-    const isFourFrames = reqSceneCount === 4 || req.body.sceneMode === "1_cena_10s_4f" || /GRADE\s+2x2|EXATAMENTE\s+4\s+(?:QUADROS|CENAS)/i.test(String(prompt));
-    const isSixFrames = !isFourFrames && (reqSceneCount === 6 || req.body.sceneMode === "1_cena_10s_6f" || /GRADE\s+2x3|EXATAMENTE\s+6\s+(?:QUADROS|CENAS)/i.test(String(prompt)));
-    const frameCount = isAchadinhosBlock ? 3 : isLeilaoMode ? 1 : isFourFrames ? 4 : isSixFrames ? 6 : 9;
+    const isSingleFrame = !isAchadinhosBlock && (reqSceneCount === 1 || req.body.sceneMode === "1_cena_10s_1f" || /FOTOGRAFIA ÚNICA VERTICAL 9:16 EM TELA CHEIA/i.test(promptStr));
+    const isFourFrames = !isSingleFrame && (reqSceneCount === 4 || req.body.sceneMode === "1_cena_10s_4f" || /GRADE\s+2x2|EXATAMENTE\s+4\s+(?:QUADROS|CENAS)/i.test(String(prompt)));
+    const isSixFrames = !isSingleFrame && !isFourFrames && (reqSceneCount === 6 || req.body.sceneMode === "1_cena_10s_6f" || /GRADE\s+2x3|EXATAMENTE\s+6\s+(?:QUADROS|CENAS)/i.test(String(prompt)));
+    const frameCount = isAchadinhosBlock ? 3 : isLeilaoMode || isSingleFrame ? 1 : isFourFrames ? 4 : isSixFrames ? 6 : 9;
     const chosenAspectRatio = isLandscapeStoryboard ? "16:9" : "9:16";
     const chosenSize = chosenAspectRatio === "16:9" ? "1792x1024" : "1024x1792";
     const photosList = Array.isArray(productPhotosBase64) ? productPhotosBase64.filter(Boolean) : [];
@@ -6929,6 +6939,7 @@ REGRA INEGOCI\xC1VEL: Em TODOS os quadrantes do storyboard onde essa parte do pr
 ========================`;
       }
     }
+    const frameScopeLabel = frameCount === 1 ? "na imagem \xFAnica gerada" : `em todos os ${frameCount} quadrantes`;
     const isPackaged = isPackagedProductOnly(productName, productInfo, promptStr);
     const packagingFidelityDirective = isPackaged ? `
 
@@ -6936,13 +6947,13 @@ REGRA INEGOCI\xC1VEL: Em TODOS os quadrantes do storyboard onde essa parte do pr
 REGRA SAGRADA DE EMBALAGEM FECHADA / PACOTES LACRADOS (TIKTOK SHOP COMPLIANCE):
 1. O produto consiste EXCLUSIVAMENTE em PACOTES FECHADOS / EMBALAGEM LACRADA de ${productName}.
 2. \xC9 TERMINANTEMENTE E SEVERAMENTE PROIBIDO: NUNCA desenhe pacotes abertos ou rasgados; NUNCA desenhe fraldas ou itens soltos/desdobrados fora da embalagem; NUNCA desenhe estampas de personagens em pe\xE7as avulsas, el\xE1sticos, fitas ou forro interno; NUNCA desenhe testes derramando \xE1gua ou l\xEDquidos!
-3. EM TODOS OS ${frameCount} QUADROS, o que deve ser mostrado, manuseado e exibido pela apresentadora \xE9 100% EXCLUSIVAMENTE o PACOTE FECHADO LACRADO id\xEAntico \xE0s fotos reais anexadas!
+3. ${frameCount === 1 ? "NA IMAGEM GERADA" : `EM TODOS OS ${frameCount} QUADROS`}, o que deve ser mostrado, manuseado e exibido pela apresentadora \xE9 100% EXCLUSIVAMENTE o PACOTE FECHADO LACRADO id\xEAntico \xE0s fotos reais anexadas!
 ========================` : `
 
 ========================
 REGRA SAGRADA DE FIDELIDADE AO PRODUTO ANEXADO \u2014 NUNCA INVENTAR PARTES N\xC3O FOTOGRAFADAS OU CONTE\xDADO DE EMBALAGEM LACRADA (ANTI-REJEI\xC7\xC3O DO TIKTOK):
 1. O produto deve ser retratado RIGOROSA E EXCLUSIVAMENTE com base no que est\xE1 vis\xEDvel nas fotos de refer\xEAncia anexadas pelo usu\xE1rio!
-2. REGRA DE EMBALAGEM / PACOTE FECHADO / CAIXA: Se as fotos de refer\xEAncia mostram o produto lacrado em sua embalagem original, pacote fechado ou caixa (exemplo: pacotes de fraldas fechados, pote fechado, caixa lacrada) e N\xC3O h\xE1 fotos do item avulso fora da embalagem, \xC9 EXPRESSAMENTE E TERMINANTEMENTE PROIBIDO inventar, abrir ou desenhar o produto solto fora da embalagem (exemplo: NUNCA desenhe uma fralda aberta se o usu\xE1rio enviou fotos dos pacotes de fraldas fechados). Em TODOS os quadros, o que deve ser mostrado e manuseado \xE9 o PACOTE/EMBALAGEM/CAIXA FECHADA exatamente como nas fotos reais!
+2. REGRA DE EMBALAGEM / PACOTE FECHADO / CAIXA: Se as fotos de refer\xEAncia mostram o produto lacrado em sua embalagem original, pacote fechado ou caixa (exemplo: pacotes de fraldas fechados, pote fechado, caixa lacrada) e N\xC3O h\xE1 fotos do item avulso fora da embalagem, \xC9 EXPRESSAMENTE E TERMINANTEMENTE PROIBIDO inventar, abrir ou desenhar o produto solto fora da embalagem (exemplo: NUNCA desenhe uma fralda aberta se o usu\xE1rio enviou fotos dos pacotes de fraldas fechados). ${frameCount === 1 ? "Na imagem gerada" : "Em TODOS os quadros"}, o que deve ser mostrado e manuseado \xE9 o PACOTE/EMBALAGEM/CAIXA FECHADA exatamente como nas fotos reais!
 3. \xC2NGULOS E DETALHES N\xC3O VIS\xCDVEIS: \xC9 terminantemente proibido inventar outro lado, bot\xF5es, acess\xF3rios ou partes traseiras que n\xE3o estejam vis\xEDveis nas fotos de refer\xEAncia anexadas.
 ========================`;
     const noBarcodeUrlDirective = `
@@ -6963,7 +6974,7 @@ DIRETRIZ CR\xCDTICA DE CORES VIVAS, NITIDEZ \xD3PTICA E ZERO AMARELAMENTO / ZERO
 
 ========================
 CALIBRAGEM PERICIAL PREVENTIVA DOS 5 GRUPOS DO DETECTOR (META OBRIGAT\xD3RIA: APROVA\xC7\xC3O >=90% VERDE NA PRIMEIRA TENTATIVA):
-Esta imagem ser\xE1 auditada pelo Fiscal Rigoroso de Storyboard e servir\xE1 de refer\xEAncia para o Auditor de V\xEDdeo do Veo 3. Para garantir nota >=90% em todos os quadrantes:
+Esta imagem ser\xE1 auditada pelo Fiscal Rigoroso e servir\xE1 de refer\xEAncia para o Auditor de V\xEDdeo do Veo 3. Para garantir nota >=90% ${frameScopeLabel}:
 1. GRUPO 1 (IDENTIDADE E MODELO 1:1): Reproduza exatamente o mesmo modelo, silhueta, curvaturas e design exclusivo das fotos de refer\xEAncia anexadas.
 2. GRUPO 2 (ESTRUTURA F\xCDSICA COMPLETA E KITS): Preserve 100% do corpo principal, base, conex\xF5es, cabos/fios, al\xE7as, tampas, bicos, fechos, bot\xF5es, articula\xE7\xF5es e todas as pe\xE7as individuais de kits. Nenhuma pe\xE7a pode ser omitida, simplificada ou adicionada.
 3. GRUPO 3 (PROPOR\xC7\xD5ES E ESCALA REAL): Mantenha espessuras, comprimentos e escala f\xEDsica 100% realistas em rela\xE7\xE3o \xE0s m\xE3os humanas (proibido aumentar o tamanho do produto).
@@ -6975,7 +6986,7 @@ Esta imagem ser\xE1 auditada pelo Fiscal Rigoroso de Storyboard e servir\xE1 de 
     const effectivePrompt = correctionPrompt && correctionPrompt.trim() ? `${baseWithLogo}
 
 ========================
-CORRE\xC7\xC3O OBRIGAT\xD3RIA DE AUDITORIA DE FIDELIDADE DOS ${frameCount} QUADRANTES:
+CORRE\xC7\xC3O OBRIGAT\xD3RIA DE AUDITORIA DE FIDELIDADE (${frameCount === 1 ? "IMAGEM \xDANICA" : `${frameCount} QUADRANTES`}):
 ${correctionPrompt.trim()}
 ========================` : baseWithLogo;
     let cleanPrevImage = previousStoryboardImageBase64;
@@ -7062,8 +7073,8 @@ app.post("/api/produtos2-audit-storyboard", async (req, res) => {
     if (!storyboardImageBase64) {
       return res.status(400).json({ success: false, error: "Imagem do storyboard n\xE3o fornecida para auditoria." });
     }
-    const quadrantCount = Array.isArray(scenes) && scenes.length === 4 || Number(req.body?.quadrantCount) === 4 ? 4 : Array.isArray(scenes) && scenes.length === 6 || Number(req.body?.quadrantCount) === 6 ? 6 : 9;
-    const gridDescription = quadrantCount === 4 ? "2x2 \u2014 4 Quadrantes grandes (numerados de 1 a 4, da esquerda para a direita, de cima para baixo: Linha 1 = Cenas 1, 2; Linha 2 = Cenas 3, 4)" : quadrantCount === 6 ? "2x3 \u2014 6 Quadrantes (numerados de 1 a 6, da esquerda para a direita, de cima para baixo: Linha 1 = Cenas 1, 2; Linha 2 = Cenas 3, 4; Linha 3 = Cenas 5, 6)" : "3x3 \u2014 9 Quadrantes (numerados de 1 a 9, da esquerda para a direita, de cima para baixo: Linha 1 = Cenas 1, 2, 3; Linha 2 = Cenas 4, 5, 6; Linha 3 = Cenas 7, 8, 9)";
+    const quadrantCount = Number(req.body?.quadrantCount) === 1 || Number(req.body?.sceneCount) === 1 || Array.isArray(scenes) && scenes.length === 1 ? 1 : Array.isArray(scenes) && scenes.length === 4 || Number(req.body?.quadrantCount) === 4 ? 4 : Array.isArray(scenes) && scenes.length === 6 || Number(req.body?.quadrantCount) === 6 ? 6 : 9;
+    const gridDescription = quadrantCount === 1 ? "Imagem \xDAnica 9:16 em tela cheia (1 Cena / 1 Frame completo, sem divis\xE3o em grade)" : quadrantCount === 4 ? "2x2 \u2014 4 Quadrantes grandes (numerados de 1 a 4, da esquerda para a direita, de cima para baixo: Linha 1 = Cenas 1, 2; Linha 2 = Cenas 3, 4)" : quadrantCount === 6 ? "2x3 \u2014 6 Quadrantes (numerados de 1 a 6, da esquerda para a direita, de cima para baixo: Linha 1 = Cenas 1, 2; Linha 2 = Cenas 3, 4; Linha 3 = Cenas 5, 6)" : "3x3 \u2014 9 Quadrantes (numerados de 1 a 9, da esquerda para a direita, de cima para baixo: Linha 1 = Cenas 1, 2, 3; Linha 2 = Cenas 4, 5, 6; Linha 3 = Cenas 7, 8, 9)";
     const photosList = Array.isArray(productPhotosBase64) ? productPhotosBase64.filter(Boolean) : [];
     const activeVariations = Array.isArray(variations) ? variations.filter(
       (v) => v.name && String(v.name).trim().length > 0 || Array.isArray(v.photos) && v.photos.length > 0
@@ -7138,13 +7149,13 @@ Retorne ESTRITAMENTE JSON v\xE1lido EM PORTUGU\xCAS:
         const contentBlocks = [];
         contentBlocks.push({
           type: "text",
-          text: `PRODUTO AUDITADO: "${productName}" | GRADE: ${gridDescription} (${quadrantCount} quadrantes)
-${variationsAuditRule ? `${variationsAuditRule}
+          text: `PRODUTO AUDITADO: "${productName}" | GRADE: ${gridDescription} (${quadrantCount} ${quadrantCount === 1 ? "imagem \xFAnica" : "quadrantes"})
+${quadrantCount === 1 ? "OBSERVA\xC7\xC3O IMAGEM \xDANICA (1 FRAME): A imagem deve mostrar apenas UMA fotografia vertical 9:16 em tela cheia (sem grade) com o produto obrigatoriamente vis\xEDvel (productVisible: true) e fiel \xE0s refer\xEAncias. Caso a imagem tenha sido dividida indevidamente em grade 2x2/3x3, reprove (< 60).\n" : ""}${variationsAuditRule ? `${variationsAuditRule}
 ` : ""}${lockContext ? `CONTEXTO DO PRODUCT LOCK:
 ${lockContext}
 ` : ""}${scenesContext ? `CENAS PLANEJADAS:
 ${scenesContext}
-` : ""}O array "quadrants" DEVE conter exatamente ${quadrantCount} itens (sceneNumber 1 a ${quadrantCount}), com "issue" sempre em portugu\xEAs do Brasil.`
+` : ""}O array "quadrants" DEVE conter exatamente ${quadrantCount} ${quadrantCount === 1 ? "item (sceneNumber: 1)" : `itens (sceneNumber 1 a ${quadrantCount})`}, com "issue" sempre em portugu\xEAs do Brasil.`
         });
         const seenPhotoKeys = /* @__PURE__ */ new Set();
         const dedupKey = (raw) => `${raw.length}:${raw.slice(0, 48)}:${raw.slice(-24)}`;

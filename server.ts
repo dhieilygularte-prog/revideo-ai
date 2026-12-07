@@ -2728,6 +2728,7 @@ app.post('/api/produtos2-planning', async (req, res) => {
       clientGender,
       speechMode,
       framing,
+      imageAngle = 'corpo_inteiro',
       scenario,
       additionalInstructions,
       variations = [],
@@ -3650,8 +3651,14 @@ DURAÇÃO: ${duration}s | FAÇA ENTRE ${duration === 8 ? '130 e 160' : '190 e 23
       }
     }
 
-    const expectedSceneCount: 4 | 6 | 9 =
-      Number(req.body.sceneCount) === 4 ? 4 : Number(req.body.sceneCount) === 6 ? 6 : 9;
+    const expectedSceneCount: 1 | 4 | 6 | 9 =
+      Number(req.body.sceneCount) === 1
+        ? 1
+        : Number(req.body.sceneCount) === 4
+        ? 4
+        : Number(req.body.sceneCount) === 6
+        ? 6
+        : 9;
     const scenePartIndex: 1 | 2 = Number(req.body.scenePartIndex) === 2 ? 2 : 1;
     const previousSceneContext = String(req.body.previousSceneContext || '').trim();
 
@@ -3710,6 +3717,22 @@ DURAÇÃO: ${duration}s | FAÇA ENTRE ${duration === 8 ? '130 e 160' : '190 e 23
     - Cena 6 (8.3-10.0s): Chamada para ação final (CTA) com o produto em destaque.`
         : '';
 
+    const imageAngleDesc =
+      imageAngle === 'parte_superior'
+        ? 'parte_superior (DO PEITO PARA CIMA: focar do peito/tórax para cima — cabeça/ombros/mãos ou peito/pescoço se sem rosto — ideal para bonés, chapéus, camisetas e camisas)'
+        : imageAngle === 'parte_inferior'
+        ? 'parte_inferior (DO PEITO PARA BAIXO: enquadrar do meio do peito/barriga até os pés, sem mostrar cabeça ou rosto — ideal para calças, bermudas e calçados)'
+        : 'corpo_inteiro (CORPO INTEIRO: enquadramento completo da cabeça aos pés, ou do pescoço aos pés se sem rosto)';
+
+    const singleScene1fClause =
+      expectedSceneCount === 1
+        ? `\n- MODO 1 CENA 10S · 1 FRAME (IMAGEM ÚNICA 9:16 EM TELA CHEIA — SEM GRADE):
+  * Planeje EXATAMENTE 1 cena única (number: 1, startTime: "0.0", endTime: "${duration}.0").
+  * Esta cena descreve a FOTOGRAFIA ÚNICA VERTICAL 9:16 que será animada continuamente no Veo / Flow.
+  * OBRIGATÓRIO: O produto "${productName}" DEVE estar visível em destaque na Cena 1, respeitando rigorosamente o Ângulo da imagem (${imageAngleDesc}) e o Enquadramento (${framing}).
+  * No campo "visualMap", mapeie os trechos da copy para "scenes": "1".`
+        : '';
+
     const systemInstruction = buildProdutos2PlanningSystemPrompt();
     const charLimitNote =
       duration === 8
@@ -3729,15 +3752,16 @@ DURAÇÃO: ${duration}s | FAÇA ENTRE ${duration === 8 ? '130 e 160' : '190 e 23
 - Informações do produto (USO EXCLUSIVO PARA FALA/COPY — PROIBIDO USAR PARA INVENTAR CENAS VISUAIS OU ABRIR EMBALAGENS): ${productInfo || productName}${packagingPlanningWarning}
 - Copy-base selecionada (${isCustomCopy ? 'PERSONALIZADA PELO USUÁRIO - NÃO ALTERAR' : copyEngine === 'aurora_copy' ? 'GERADA POR AURORA COPY (IA CRIATIVA)' : 'DO BANCO VALIDADO - ADAPTAR MÍNIMO POSSÍVEL'}): "${activeCopy}"
 - Duração no Veo: ${duration} segundos (${charLimitNote})
-- Quantidade obrigatória de quadros no Storyboard: EXATAMENTE ${expectedSceneCount} cenas numeradas de 1 a ${expectedSceneCount} (${expectedSceneCount === 4 ? 'grade 2x2: 2 colunas x 2 linhas' : expectedSceneCount === 6 ? 'grade 2x3: 2 colunas x 3 linhas' : 'grade 3x3: 3 colunas x 3 linhas'})
+- Quantidade obrigatória de quadros no Storyboard: EXATAMENTE ${expectedSceneCount} cenas numeradas de 1 a ${expectedSceneCount} (${expectedSceneCount === 1 ? 'IMAGEM ÚNICA 9:16 em tela cheia, SEM divisão em grade' : expectedSceneCount === 4 ? 'grade 2x2: 2 colunas x 2 linhas' : expectedSceneCount === 6 ? 'grade 2x3: 2 colunas x 3 linhas' : 'grade 3x3: 3 colunas x 3 linhas'})
 - Influencer (quem aparece e voz): ${influencer}
 - Gênero do cliente (vocativo): ${clientGender} (se feminino, usar "Amiga" ou "Gente", NUNCA usar "menina")
-- Modo de fala: ${speechMode} (locução RÁPIDA E EUFÓRICA, com tom animado como se estivesse contando uma novidade imperdível)
+- Modo de fala: ${speechMode} (${speechMode === 'sem_fala' ? 'SEM FALA / SEM LOCUÇÃO' : 'locução RÁPIDA E EUFÓRICA, com tom animado como se estivesse contando uma novidade imperdível'})
 - Regra de frete grátis: NUNCA mencione "frete grátis" ou "frete gratuito" na fala, a menos que isso tenha sido informado diretamente nas informações do produto.
-- Regra do primeiro quadro (Quadro 1 / Hook): O produto NÃO é obrigatório no primeiro frame/cena 1 (está 100% liberado para ser um hook chamativo de reação, expressão de impacto, problema ou curiosidade sem o produto, salvo se o usuário pedir explicitamente para mostrar o produto desde o início nas instruções adicionais). Já nos outros quadros (Cenas 2 em diante), a presença do produto é estritamente obrigatória e 100% fiel!
+- ${expectedSceneCount === 1 ? 'Regra da Imagem Única (1 Frame): O produto DEVE obrigatoriamente aparecer em destaque já nesta Cena 1 única, fiel às fotos de referência.' : 'Regra do primeiro quadro (Quadro 1 / Hook): O produto NÃO é obrigatório no primeiro frame/cena 1 (está 100% liberado para ser um hook chamativo de reação, expressão de impacto, problema ou curiosidade sem o produto, salvo se o usuário pedir explicitamente para mostrar o produto desde o início nas instruções adicionais). Já nos outros quadros (Cenas 2 em diante), a presença do produto é estritamente obrigatória e 100% fiel!'}
 - Enquadramento: ${framing}
+- Ângulo da imagem (OBRIGATÓRIO RESPEITAR NO AVATAR E NAS CENAS): ${imageAngleDesc}
 - Cenário: ${scenario === 'padrao_uso' ? 'Cenário padrão de uso real do produto' : 'Em casa (casa brasileira simples e aconchegante)'}
-- Instruções adicionais prioritárias: ${additionalInstructions || 'Nenhuma'}${variationsClause}${twoScenesContinuityClause}${singleScene6fClause}
+- Instruções adicionais prioritárias: ${additionalInstructions || 'Nenhuma'}${variationsClause}${twoScenesContinuityClause}${singleScene6fClause}${singleScene1fClause}
 
 Retorne APENAS um objeto JSON válido com as chaves:
 {
@@ -3754,14 +3778,14 @@ Retorne APENAS um objeto JSON válido com as chaves:
     {
       "number": 1,
       "startTime": "0.0",
-      "endTime": "${expectedSceneCount === 4 ? '2.5' : expectedSceneCount === 6 || duration === 15 ? '1.6' : '0.9'}",
+      "endTime": "${expectedSceneCount === 1 ? `${duration}.0` : expectedSceneCount === 4 ? '2.5' : expectedSceneCount === 6 || duration === 15 ? '1.6' : '0.9'}",
       "framing": "string",
       "action": "string",
       "cameraMovement": "string",
       "storyboardDescription": "string"
     }
   ]
-} (exatamente ${expectedSceneCount} cenas numeradas de 1 a ${expectedSceneCount} somando ${duration}.0s).`;
+} (exatamente ${expectedSceneCount} cena${expectedSceneCount === 1 ? '' : 's'} numerada${expectedSceneCount === 1 ? '' : 's'} de 1 a ${expectedSceneCount} somando ${duration}.0s).`;
 
     if (openAIProvider.isConfigured()) {
         const client = (openAIProvider as any).getClient();
@@ -3966,6 +3990,7 @@ app.post('/api/produtos2-generate-storyboard', async (req, res) => {
     const isAchadinhosBlock = isAchadinhos1 || isAchadinhos2 || isAchadinhos3;
 
     const isStrictlyVerticalMode =
+      req.body.sceneMode === '1_cena_10s_1f' ||
       req.body.sceneMode === '1_cena_10s_4f' ||
       req.body.sceneMode === '1_cena_10s_6f' ||
       req.body.sceneMode === '1_cena_10s' ||
@@ -3978,16 +4003,31 @@ app.post('/api/produtos2-generate-storyboard', async (req, res) => {
       (isAchadinhosBlock || (req.body.aspectRatio === '16:9' && !isLeilaoMode)) &&
       !isStrictlyVerticalMode;
 
+    const isSingleFrame =
+      !isAchadinhosBlock &&
+      (reqSceneCount === 1 ||
+        req.body.sceneMode === '1_cena_10s_1f' ||
+        /FOTOGRAFIA ÚNICA VERTICAL 9:16 EM TELA CHEIA/i.test(promptStr));
     const isFourFrames =
-      reqSceneCount === 4 ||
-      req.body.sceneMode === '1_cena_10s_4f' ||
-      /GRADE\s+2x2|EXATAMENTE\s+4\s+(?:QUADROS|CENAS)/i.test(String(prompt));
+      !isSingleFrame &&
+      (reqSceneCount === 4 ||
+        req.body.sceneMode === '1_cena_10s_4f' ||
+        /GRADE\s+2x2|EXATAMENTE\s+4\s+(?:QUADROS|CENAS)/i.test(String(prompt)));
     const isSixFrames =
+      !isSingleFrame &&
       !isFourFrames &&
       (reqSceneCount === 6 ||
       req.body.sceneMode === '1_cena_10s_6f' ||
       /GRADE\s+2x3|EXATAMENTE\s+6\s+(?:QUADROS|CENAS)/i.test(String(prompt)));
-    const frameCount = isAchadinhosBlock ? 3 : isLeilaoMode ? 1 : isFourFrames ? 4 : isSixFrames ? 6 : 9;
+    const frameCount = isAchadinhosBlock
+      ? 3
+      : isLeilaoMode || isSingleFrame
+      ? 1
+      : isFourFrames
+      ? 4
+      : isSixFrames
+      ? 6
+      : 9;
 
     const chosenAspectRatio: '16:9' | '9:16' = isLandscapeStoryboard ? '16:9' : '9:16';
     const chosenSize: '1792x1024' | '1024x1792' = chosenAspectRatio === '16:9' ? '1792x1024' : '1024x1792';
@@ -4005,21 +4045,22 @@ app.post('/api/produtos2-generate-storyboard', async (req, res) => {
       }
     }
 
+    const frameScopeLabel = frameCount === 1 ? 'na imagem única gerada' : `em todos os ${frameCount} quadrantes`;
     const isPackaged = isPackagedProductOnly(productName, productInfo, promptStr);
     const packagingFidelityDirective = isPackaged
-      ? `\n\n========================\nREGRA SAGRADA DE EMBALAGEM FECHADA / PACOTES LACRADOS (TIKTOK SHOP COMPLIANCE):\n1. O produto consiste EXCLUSIVAMENTE em PACOTES FECHADOS / EMBALAGEM LACRADA de ${productName}.\n2. É TERMINANTEMENTE E SEVERAMENTE PROIBIDO: NUNCA desenhe pacotes abertos ou rasgados; NUNCA desenhe fraldas ou itens soltos/desdobrados fora da embalagem; NUNCA desenhe estampas de personagens em peças avulsas, elásticos, fitas ou forro interno; NUNCA desenhe testes derramando água ou líquidos!\n3. EM TODOS OS ${frameCount} QUADROS, o que deve ser mostrado, manuseado e exibido pela apresentadora é 100% EXCLUSIVAMENTE o PACOTE FECHADO LACRADO idêntico às fotos reais anexadas!\n========================`
-      : `\n\n========================\nREGRA SAGRADA DE FIDELIDADE AO PRODUTO ANEXADO — NUNCA INVENTAR PARTES NÃO FOTOGRAFADAS OU CONTEÚDO DE EMBALAGEM LACRADA (ANTI-REJEIÇÃO DO TIKTOK):\n1. O produto deve ser retratado RIGOROSA E EXCLUSIVAMENTE com base no que está visível nas fotos de referência anexadas pelo usuário!\n2. REGRA DE EMBALAGEM / PACOTE FECHADO / CAIXA: Se as fotos de referência mostram o produto lacrado em sua embalagem original, pacote fechado ou caixa (exemplo: pacotes de fraldas fechados, pote fechado, caixa lacrada) e NÃO há fotos do item avulso fora da embalagem, É EXPRESSAMENTE E TERMINANTEMENTE PROIBIDO inventar, abrir ou desenhar o produto solto fora da embalagem (exemplo: NUNCA desenhe uma fralda aberta se o usuário enviou fotos dos pacotes de fraldas fechados). Em TODOS os quadros, o que deve ser mostrado e manuseado é o PACOTE/EMBALAGEM/CAIXA FECHADA exatamente como nas fotos reais!\n3. ÂNGULOS E DETALHES NÃO VISÍVEIS: É terminantemente proibido inventar outro lado, botões, acessórios ou partes traseiras que não estejam visíveis nas fotos de referência anexadas.\n========================`;
+      ? `\n\n========================\nREGRA SAGRADA DE EMBALAGEM FECHADA / PACOTES LACRADOS (TIKTOK SHOP COMPLIANCE):\n1. O produto consiste EXCLUSIVAMENTE em PACOTES FECHADOS / EMBALAGEM LACRADA de ${productName}.\n2. É TERMINANTEMENTE E SEVERAMENTE PROIBIDO: NUNCA desenhe pacotes abertos ou rasgados; NUNCA desenhe fraldas ou itens soltos/desdobrados fora da embalagem; NUNCA desenhe estampas de personagens em peças avulsas, elásticos, fitas ou forro interno; NUNCA desenhe testes derramando água ou líquidos!\n3. ${frameCount === 1 ? 'NA IMAGEM GERADA' : `EM TODOS OS ${frameCount} QUADROS`}, o que deve ser mostrado, manuseado e exibido pela apresentadora é 100% EXCLUSIVAMENTE o PACOTE FECHADO LACRADO idêntico às fotos reais anexadas!\n========================`
+      : `\n\n========================\nREGRA SAGRADA DE FIDELIDADE AO PRODUTO ANEXADO — NUNCA INVENTAR PARTES NÃO FOTOGRAFADAS OU CONTEÚDO DE EMBALAGEM LACRADA (ANTI-REJEIÇÃO DO TIKTOK):\n1. O produto deve ser retratado RIGOROSA E EXCLUSIVAMENTE com base no que está visível nas fotos de referência anexadas pelo usuário!\n2. REGRA DE EMBALAGEM / PACOTE FECHADO / CAIXA: Se as fotos de referência mostram o produto lacrado em sua embalagem original, pacote fechado ou caixa (exemplo: pacotes de fraldas fechados, pote fechado, caixa lacrada) e NÃO há fotos do item avulso fora da embalagem, É EXPRESSAMENTE E TERMINANTEMENTE PROIBIDO inventar, abrir ou desenhar o produto solto fora da embalagem (exemplo: NUNCA desenhe uma fralda aberta se o usuário enviou fotos dos pacotes de fraldas fechados). ${frameCount === 1 ? 'Na imagem gerada' : 'Em TODOS os quadros'}, o que deve ser mostrado e manuseado é o PACOTE/EMBALAGEM/CAIXA FECHADA exatamente como nas fotos reais!\n3. ÂNGULOS E DETALHES NÃO VISÍVEIS: É terminantemente proibido inventar outro lado, botões, acessórios ou partes traseiras que não estejam visíveis nas fotos de referência anexadas.\n========================`;
 
     const noBarcodeUrlDirective = `\n\n========================\nPROIBIÇÃO ABSOLUTA DE SITE E CÓDIGO DE BARRAS EM EMBALAGENS:\nÉ TERMINANTEMENTE PROIBIDO desenhar qualquer site, link de internet, domínio, URL (ex.: www..., .com, .com.br, https) ou código de barras/QR code em qualquer caixa, pacote ou embalagem do produto. As caixas, pacotes e embalagens devem ser 100% limpas de sites e códigos de barras!\n========================`;
 
     const opticalClarityDirective = `\n\n========================\nDIRETRIZ CRÍTICA DE CORES VIVAS, NITIDEZ ÓPTICA E ZERO AMARELAMENTO / ZERO OPACIDADE:\n1. NITIDEZ DE CÂMERA DE SMARTPHONE MODERNO TOPO DE LINHA: Imagem nítida, sensor de alta definição e foco cristalino, retratando a cena com máxima naturalidade, vida e realismo.\n2. CORES VIVAS, VIBRANTES E ZERO AMARELAMENTO/OPACIDADE: É terminantemente proibido imagem amarelada, sépia, âmbar, opaca, sem vida, com aspecto de plástico/filme fosco por cima, névoa leitosa, véu esbranquiçado ou cores pálidas/desbotadas. A imagem deve ter cores vivas, vibrantes, ricas e fiéis, com balanço de branco limpo e contraste comercial autêntico.\n3. ILUMINAÇÃO INTEGRADA AO CENÁRIO COM CORES REALÇADAS: A iluminação e atmosfera devem se adaptar com perfeição à cena e ao cenário especificados no prompt, mantendo sempre cores vivas e cheias de vida.\n========================`;
 
-    const auditor90PlusCalibrationDirective = `\n\n========================\nCALIBRAGEM PERICIAL PREVENTIVA DOS 5 GRUPOS DO DETECTOR (META OBRIGATÓRIA: APROVAÇÃO >=90% VERDE NA PRIMEIRA TENTATIVA):\nEsta imagem será auditada pelo Fiscal Rigoroso de Storyboard e servirá de referência para o Auditor de Vídeo do Veo 3. Para garantir nota >=90% em todos os quadrantes:\n1. GRUPO 1 (IDENTIDADE E MODELO 1:1): Reproduza exatamente o mesmo modelo, silhueta, curvaturas e design exclusivo das fotos de referência anexadas.\n2. GRUPO 2 (ESTRUTURA FÍSICA COMPLETA E KITS): Preserve 100% do corpo principal, base, conexões, cabos/fios, alças, tampas, bicos, fechos, botões, articulações e todas as peças individuais de kits. Nenhuma peça pode ser omitida, simplificada ou adicionada.\n3. GRUPO 3 (PROPORÇÕES E ESCALA REAL): Mantenha espessuras, comprimentos e escala física 100% realistas em relação às mãos humanas (proibido aumentar o tamanho do produto).\n4. GRUPO 4 (CORES, TEXTURA E LOGOMARCA 1:1): Preserve o acabamento real (fosco, brilhante, metálico ou tecido), as cores exatas de cada variação e a logomarca original do fabricante com nitidez cirúrgica.\n5. GRUPO 5 E SEPARAÇÃO MÃO-PRODUTO (ANTI-MORPHING PARA O VEO 3): As mãos (sempre com 5 dedos anatômicos perfeitos) devem segurar o produto pelas laterais neutras com contorno limpo e separado, NUNCA fundindo dedos ao produto e NUNCA cobrindo a logomarca, botões principais ou bicos!\n========================`;
+    const auditor90PlusCalibrationDirective = `\n\n========================\nCALIBRAGEM PERICIAL PREVENTIVA DOS 5 GRUPOS DO DETECTOR (META OBRIGATÓRIA: APROVAÇÃO >=90% VERDE NA PRIMEIRA TENTATIVA):\nEsta imagem será auditada pelo Fiscal Rigoroso e servirá de referência para o Auditor de Vídeo do Veo 3. Para garantir nota >=90% ${frameScopeLabel}:\n1. GRUPO 1 (IDENTIDADE E MODELO 1:1): Reproduza exatamente o mesmo modelo, silhueta, curvaturas e design exclusivo das fotos de referência anexadas.\n2. GRUPO 2 (ESTRUTURA FÍSICA COMPLETA E KITS): Preserve 100% do corpo principal, base, conexões, cabos/fios, alças, tampas, bicos, fechos, botões, articulações e todas as peças individuais de kits. Nenhuma peça pode ser omitida, simplificada ou adicionada.\n3. GRUPO 3 (PROPORÇÕES E ESCALA REAL): Mantenha espessuras, comprimentos e escala física 100% realistas em relação às mãos humanas (proibido aumentar o tamanho do produto).\n4. GRUPO 4 (CORES, TEXTURA E LOGOMARCA 1:1): Preserve o acabamento real (fosco, brilhante, metálico ou tecido), as cores exatas de cada variação e a logomarca original do fabricante com nitidez cirúrgica.\n5. GRUPO 5 E SEPARAÇÃO MÃO-PRODUTO (ANTI-MORPHING PARA O VEO 3): As mãos (sempre com 5 dedos anatômicos perfeitos) devem segurar o produto pelas laterais neutras com contorno limpo e separado, NUNCA fundindo dedos ao produto e NUNCA cobrindo a logomarca, botões principais ou bicos!\n========================`;
 
     const sanitizedPrompt = sanitizeStoryboardPromptForFidelity(promptStr, productName, productInfo);
     const baseWithLogo = `${sanitizedPrompt}${logoEnforcementBlock}${packagingFidelityDirective}${noBarcodeUrlDirective}${opticalClarityDirective}${auditor90PlusCalibrationDirective}`;
     const effectivePrompt = correctionPrompt && correctionPrompt.trim()
-      ? `${baseWithLogo}\n\n========================\nCORREÇÃO OBRIGATÓRIA DE AUDITORIA DE FIDELIDADE DOS ${frameCount} QUADRANTES:\n${correctionPrompt.trim()}\n========================`
+      ? `${baseWithLogo}\n\n========================\nCORREÇÃO OBRIGATÓRIA DE AUDITORIA DE FIDELIDADE (${frameCount === 1 ? 'IMAGEM ÚNICA' : `${frameCount} QUADRANTES`}):\n${correctionPrompt.trim()}\n========================`
       : baseWithLogo;
 
     // Se a imagem de base enviada for vertical e o objetivo for horizontal 16:9, descartamos para não forçar a IA a desenhar em canvas vertical
@@ -4121,14 +4162,20 @@ app.post('/api/produtos2-audit-storyboard', async (req, res) => {
       return res.status(400).json({ success: false, error: 'Imagem do storyboard não fornecida para auditoria.' });
     }
 
-    const quadrantCount: 4 | 6 | 9 =
-      (Array.isArray(scenes) && scenes.length === 4) || Number(req.body?.quadrantCount) === 4
+    const quadrantCount: 1 | 4 | 6 | 9 =
+      Number(req.body?.quadrantCount) === 1 ||
+      Number(req.body?.sceneCount) === 1 ||
+      (Array.isArray(scenes) && scenes.length === 1)
+        ? 1
+        : (Array.isArray(scenes) && scenes.length === 4) || Number(req.body?.quadrantCount) === 4
         ? 4
         : (Array.isArray(scenes) && scenes.length === 6) || Number(req.body?.quadrantCount) === 6
         ? 6
         : 9;
     const gridDescription =
-      quadrantCount === 4
+      quadrantCount === 1
+        ? 'Imagem Única 9:16 em tela cheia (1 Cena / 1 Frame completo, sem divisão em grade)'
+        : quadrantCount === 4
         ? '2x2 — 4 Quadrantes grandes (numerados de 1 a 4, da esquerda para a direita, de cima para baixo: Linha 1 = Cenas 1, 2; Linha 2 = Cenas 3, 4)'
         : quadrantCount === 6
         ? '2x3 — 6 Quadrantes (numerados de 1 a 6, da esquerda para a direita, de cima para baixo: Linha 1 = Cenas 1, 2; Linha 2 = Cenas 3, 4; Linha 3 = Cenas 5, 6)'
@@ -4232,7 +4279,7 @@ Retorne ESTRITAMENTE JSON válido EM PORTUGUÊS:
 
           contentBlocks.push({
             type: 'text',
-            text: `PRODUTO AUDITADO: "${productName}" | GRADE: ${gridDescription} (${quadrantCount} quadrantes)\n${variationsAuditRule ? `${variationsAuditRule}\n` : ''}${lockContext ? `CONTEXTO DO PRODUCT LOCK:\n${lockContext}\n` : ''}${scenesContext ? `CENAS PLANEJADAS:\n${scenesContext}\n` : ''}O array "quadrants" DEVE conter exatamente ${quadrantCount} itens (sceneNumber 1 a ${quadrantCount}), com "issue" sempre em português do Brasil.`,
+            text: `PRODUTO AUDITADO: "${productName}" | GRADE: ${gridDescription} (${quadrantCount} ${quadrantCount === 1 ? 'imagem única' : 'quadrantes'})\n${quadrantCount === 1 ? 'OBSERVAÇÃO IMAGEM ÚNICA (1 FRAME): A imagem deve mostrar apenas UMA fotografia vertical 9:16 em tela cheia (sem grade) com o produto obrigatoriamente visível (productVisible: true) e fiel às referências. Caso a imagem tenha sido dividida indevidamente em grade 2x2/3x3, reprove (< 60).\n' : ''}${variationsAuditRule ? `${variationsAuditRule}\n` : ''}${lockContext ? `CONTEXTO DO PRODUCT LOCK:\n${lockContext}\n` : ''}${scenesContext ? `CENAS PLANEJADAS:\n${scenesContext}\n` : ''}O array "quadrants" DEVE conter exatamente ${quadrantCount} ${quadrantCount === 1 ? 'item (sceneNumber: 1)' : `itens (sceneNumber 1 a ${quadrantCount})`}, com "issue" sempre em português do Brasil.`,
           });
 
           const seenPhotoKeys = new Set<string>();

@@ -25,9 +25,11 @@ import {
   Produtos2SubMode,
   Produtos2MaleSubOption,
   Produtos2SceneMode,
+  Produtos2ImageAngle,
 } from './types';
 import {
   analyzeProductInfoForProdutos2,
+  isHeadwearProduct,
   selectAndAdaptProdutos2Copy,
 } from './produtos2CopyBank';
 import { extractUserSpeechFromInstructions } from './produtos2UserSpeechExtractor';
@@ -146,7 +148,11 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
 
 
   const currentSceneMode: Produtos2SceneMode = form.sceneMode || '1_cena_10s_4f';
-  const is10sSingle = currentSceneMode === '1_cena_10s' || currentSceneMode === '1_cena_10s_4f' || currentSceneMode === '1_cena_10s_6f';
+  const is10sSingle =
+    currentSceneMode === '1_cena_10s_1f' ||
+    currentSceneMode === '1_cena_10s' ||
+    currentSceneMode === '1_cena_10s_4f' ||
+    currentSceneMode === '1_cena_10s_6f';
   const is15sSingle = currentSceneMode === '1_cena_15s';
   const isTwoScenes = currentSceneMode === '2_cenas_10s';
   const isAchadinhos = currentSceneMode === 'modo_achadinhos';
@@ -748,6 +754,8 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
         detectedNiche: undefined,
         productName: '',
         productNameAutoFilled: true,
+        imageAngle: 'corpo_inteiro',
+        imageAngleAutoFilled: false,
       }));
       return;
     }
@@ -765,6 +773,17 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
       // Item 3: Sempre que cola novas informações do produto, extrai e preenche o nome do produto
       const newProductName = specs.shortName || prev.productName;
 
+      // Pré-seleciona automaticamente Parte superior APENAS quando for boné ou chapéu; demais casos ficam Corpo inteiro por padrão
+      let nextImageAngle: Produtos2ImageAngle = prev.imageAngle || 'corpo_inteiro';
+      let nextImageAngleAutoFilled = Boolean(prev.imageAngleAutoFilled);
+      if (specs.suggestedImageAngle === 'parte_superior') {
+        nextImageAngle = 'parte_superior';
+        nextImageAngleAutoFilled = true;
+      } else if (prev.imageAngleAutoFilled) {
+        nextImageAngle = 'corpo_inteiro';
+        nextImageAngleAutoFilled = false;
+      }
+
       return {
         ...prev,
         subMode: nextSubMode,
@@ -776,6 +795,8 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
         influencerAutoFilled: specs.influencer !== null,
         clientGender: specs.clientGender,
         clientGenderAutoFilled: true,
+        imageAngle: nextImageAngle,
+        imageAngleAutoFilled: nextImageAngleAutoFilled,
       };
     });
   };
@@ -1312,10 +1333,35 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
                 ? '2 Cenas 10S ✓'
                 : currentSceneMode === '1_cena_10s'
                 ? '1 Cena 10S (9 Frames) ✓'
+                : currentSceneMode === '1_cena_10s_6f'
+                ? '1 Cena 10S 6F ✓'
+                : currentSceneMode === '1_cena_10s_1f'
+                ? '1 Cena 10S 1F (Imagem Única) ✓'
                 : '1 Cena 10S 4F ✓'}
             </span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-7 gap-2 bg-slate-950/90 p-1.5 rounded-xl border border-zinc-700/60">
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2 bg-slate-950/90 p-1.5 rounded-xl border border-zinc-700/60">
+            {/* 0. 1 Cena 10S 1F (Imagem Única 9:16) */}
+            <button
+              type="button"
+              disabled={isViewOnly}
+              title="Gera uma única imagem 9:16 (sem divisão em quadros) para animar em 10s no Veo / Flow"
+              onClick={() => {
+                if (isViewOnly) return;
+                onChange((prev) => ({
+                  ...prev,
+                  sceneMode: '1_cena_10s_1f',
+                  duration: 10,
+                }));
+              }}
+              className={`py-2.5 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                currentSceneMode === '1_cena_10s_1f'
+                  ? accentBtnClass
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              1 Cena 10S 1F
+            </button>
             {/* 1. 1 Cena 10S 4F (Padrão) */}
             <button
               type="button"
@@ -1603,11 +1649,27 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
             value={form.productName}
             onChange={(e) => {
               if (isViewOnly) return;
-              onChange((prev) => ({
-                ...prev,
-                productName: e.target.value,
-                productNameAutoFilled: false,
-              }));
+              const val = e.target.value;
+              onChange((prev) => {
+                const isHatName = isHeadwearProduct(val);
+                const isHatInfo = isHeadwearProduct(prev.productInfo);
+                let nextImageAngle: Produtos2ImageAngle = prev.imageAngle || 'corpo_inteiro';
+                let nextImageAngleAutoFilled = Boolean(prev.imageAngleAutoFilled);
+                if (isHatName && (prev.imageAngle === 'corpo_inteiro' || !prev.imageAngle || prev.imageAngleAutoFilled)) {
+                  nextImageAngle = 'parte_superior';
+                  nextImageAngleAutoFilled = true;
+                } else if (!isHatName && !isHatInfo && prev.imageAngleAutoFilled) {
+                  nextImageAngle = 'corpo_inteiro';
+                  nextImageAngleAutoFilled = false;
+                }
+                return {
+                  ...prev,
+                  productName: val,
+                  productNameAutoFilled: false,
+                  imageAngle: nextImageAngle,
+                  imageAngleAutoFilled: nextImageAngleAutoFilled,
+                };
+              });
             }}
             placeholder="Ex.: Roçadeira 2000 W, Vara de Carbono, Tênis Masculino..."
             className={`w-full px-3.5 py-2.5 rounded-xl text-xs text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-sky-400 font-sans ${
@@ -1838,11 +1900,86 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
           </div>
         </div>
 
-        {/* 10. Cenário */}
+        {/* 10. Ângulo da imagem (Corpo inteiro / Parte superior / Parte inferior) */}
         <div className={`md:col-span-6 p-4 rounded-2xl space-y-2 flex flex-col justify-between ${activeAutoCardClass}`}>
           <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-bold text-white block">10. Ângulo da imagem</label>
+              <span className="text-[10px] text-sky-100 font-extrabold bg-sky-500/30 px-2 py-0.5 rounded-md border border-sky-400/50 flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3 text-sky-300" />
+                {form.imageAngleAutoFilled
+                  ? 'Pré-selecionado (Boné/Chapéu) ✓'
+                  : (form.imageAngle || 'corpo_inteiro') === 'parte_superior'
+                  ? 'Parte superior ✓'
+                  : (form.imageAngle || 'corpo_inteiro') === 'parte_inferior'
+                  ? 'Parte inferior ✓'
+                  : 'Corpo inteiro ✓'}
+              </span>
+            </div>
+            <p className="text-[11px] text-zinc-300 mt-1 leading-snug">
+              Corpo inteiro (padrão), Parte superior (peito p/ cima) ou Parte inferior (peito p/ baixo)
+            </p>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 bg-slate-950/90 p-1 rounded-xl border border-zinc-700/60">
+            <button
+              type="button"
+              disabled={isViewOnly}
+              title="Enquadramento completo de corpo inteiro (padrão)"
+              onClick={() => {
+                if (isViewOnly) return;
+                onChange((prev) => ({ ...prev, imageAngle: 'corpo_inteiro', imageAngleAutoFilled: false }));
+              }}
+              className={`py-2 px-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex flex-col items-center leading-tight ${
+                (form.imageAngle || 'corpo_inteiro') === 'corpo_inteiro'
+                  ? accentBtnClass
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <span>Corpo inteiro</span>
+              <span className="text-[9px] font-normal opacity-80">Padrão</span>
+            </button>
+            <button
+              type="button"
+              disabled={isViewOnly}
+              title="Enquadramento do peito para cima (ideal para bonés, chapéus, camisas e camisetas)"
+              onClick={() => {
+                if (isViewOnly) return;
+                onChange((prev) => ({ ...prev, imageAngle: 'parte_superior', imageAngleAutoFilled: false }));
+              }}
+              className={`py-2 px-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex flex-col items-center leading-tight ${
+                form.imageAngle === 'parte_superior'
+                  ? accentBtnClass
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <span>Parte superior</span>
+              <span className="text-[9px] font-normal opacity-80">Peito p/ cima</span>
+            </button>
+            <button
+              type="button"
+              disabled={isViewOnly}
+              title="Enquadramento do peito para baixo (ideal para calças e bermudas)"
+              onClick={() => {
+                if (isViewOnly) return;
+                onChange((prev) => ({ ...prev, imageAngle: 'parte_inferior', imageAngleAutoFilled: false }));
+              }}
+              className={`py-2 px-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex flex-col items-center leading-tight ${
+                form.imageAngle === 'parte_inferior'
+                  ? accentBtnClass
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <span>Parte inferior</span>
+              <span className="text-[9px] font-normal opacity-80">Peito p/ baixo</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 11. Cenário */}
+        <div className={`md:col-span-12 p-4 rounded-2xl space-y-2 flex flex-col justify-between ${activeAutoCardClass}`}>
+          <div>
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-white block">10. Cenário</label>
+              <label className="text-xs font-bold text-white block">11. Cenário</label>
               {currentSceneMode === 'modo_leilao' && (
                 <span className="text-[10px] text-amber-300 font-bold bg-amber-500/20 px-2 py-0.5 rounded border border-amber-500/30">
                   Fixo do leilão

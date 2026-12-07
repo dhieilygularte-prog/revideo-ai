@@ -3,6 +3,7 @@ import {
   CopyBankEntry,
   Produtos2ClientGender,
   Produtos2Duration,
+  Produtos2ImageAngle,
   Produtos2Influencer,
   Produtos2MaleSubOption,
   Produtos2SubMode,
@@ -13,6 +14,19 @@ function normalizeAccents(str: string): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Detecta se o produto informado é boné ou chapéu (para pré-selecionar ângulo "parte_superior").
+ */
+export function isHeadwearProduct(rawText: string): boolean {
+  const lines = (rawText || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const headText = lines.slice(0, 2).join(' ') || rawText || '';
+  const headNorm = normalizeAccents(headText);
+  return /\b(bones?|chapeus?)\b/i.test(headNorm);
 }
 
 /**
@@ -1193,6 +1207,8 @@ export interface ProductSpecsExtracted {
   subMode: Produtos2SubMode;
   maleSubOption: Produtos2MaleSubOption;
   isFootwear?: boolean;
+  isHeadwear?: boolean;
+  suggestedImageAngle?: Produtos2ImageAngle;
   niche: string;
   influencer: Produtos2Influencer;
   clientGender: Produtos2ClientGender;
@@ -1621,12 +1637,16 @@ export function analyzeProductInfoForProdutos2(rawText: string): ProductSpecsExt
     /\b(scooter|bicicleta eletrica|e-bike|celular|smartphone|monitor|tablet|esteira|banco de exercicio|banco ajustavel|bateria|panificadora|motocultivador|puncao|jipe eletrico|triciclo|smartwatch)\b/i.test(norm);
 
   const isKidsProduct = niche === 'Infantil e brinquedos' || /\b(crianca|infantil|filho|bebe|brinquedo|jipe|triciclo|fralda|fraldas)\b/i.test(norm);
+  const isHeadwear = isHeadwearProduct(shortName || titleText || text);
+  const suggestedImageAngle: Produtos2ImageAngle | undefined = isHeadwear ? 'parte_superior' : undefined;
 
   return {
     shortName,
     subMode,
     maleSubOption,
     isFootwear,
+    isHeadwear,
+    suggestedImageAngle,
     niche,
     influencer,
     clientGender,

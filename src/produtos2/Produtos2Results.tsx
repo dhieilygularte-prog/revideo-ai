@@ -104,8 +104,9 @@ export const Produtos2Results: React.FC<Produtos2ResultsProps> = ({
   referencePhotos = [],
 }) => {
   const sceneMode = result.sceneMode || (result.duration === 15 ? '1_cena_15s' : '1_cena_10s');
-  const is4Scenes = sceneMode === '1_cena_10s_4f' || (result.scenes && result.scenes.length === 4);
-  const is6Scenes = sceneMode === '1_cena_10s_6f' || (result.scenes && result.scenes.length === 6 && sceneMode !== '2_cenas_10s');
+  const isSingleFrame = sceneMode === '1_cena_10s_1f' || (result.scenes && result.scenes.length === 1);
+  const is4Scenes = !isSingleFrame && (sceneMode === '1_cena_10s_4f' || (result.scenes && result.scenes.length === 4));
+  const is6Scenes = !isSingleFrame && (sceneMode === '1_cena_10s_6f' || (result.scenes && result.scenes.length === 6 && sceneMode !== '2_cenas_10s'));
   const isTwoScenes = sceneMode === '2_cenas_10s' && Boolean(result.scene2);
   const is15sSingle = sceneMode === '1_cena_15s';
   const maxCharsScene1 = is15sSingle ? 335 : 225;
@@ -325,11 +326,12 @@ export const Produtos2Results: React.FC<Produtos2ResultsProps> = ({
           finalCopy: trimmed,
           influencerResolved: prev.influencerResolved,
           framing: prev.framing,
+          imageAngle: prev.imageAngle,
           productLock: prev.productLock,
           avatarDescription: prev.avatarDescription,
           scenarioDescription: prev.scenarioDescription,
           scenes: prev.scenes,
-          sceneCount: is4Scenes ? 4 : (is6Scenes || prev.sceneMode === '2_cenas_10s') ? 6 : 9,
+          sceneCount: isSingleFrame ? 1 : is4Scenes ? 4 : (is6Scenes || prev.sceneMode === '2_cenas_10s') ? 6 : 9,
           scenePartIndex: prev.sceneMode === '2_cenas_10s' ? 1 : undefined,
           additionalInstructions: prev.additionalInstructions,
           variations: prev.variations,
@@ -372,6 +374,7 @@ export const Produtos2Results: React.FC<Produtos2ResultsProps> = ({
         finalCopy: trimmed,
         influencerResolved: prev.influencerResolved,
         framing: prev.framing,
+        imageAngle: prev.imageAngle,
         productLock: prev.productLock,
         avatarDescription: prev.avatarDescription,
         scenarioDescription: prev.scenarioDescription,
@@ -990,7 +993,7 @@ export const Produtos2Results: React.FC<Produtos2ResultsProps> = ({
   const safeFileName = sanitizeProductFileName(result.productName);
   const audit = result.storyboardAudit;
   const auditStyles = getStatusClasses(audit?.overallStatus || 'green');
-  const quadrantLimit1 = is4Scenes ? 4 : (is6Scenes || isTwoScenes) ? 6 : 9;
+  const quadrantLimit1 = isSingleFrame ? 1 : is4Scenes ? 4 : (is6Scenes || isTwoScenes) ? 6 : 9;
   const problemQuadrants = (audit?.quadrants || [])
     .slice(0, quadrantLimit1)
     .filter((q) => q.productVisible && q.score < 90);
@@ -2039,6 +2042,8 @@ export const Produtos2Results: React.FC<Produtos2ResultsProps> = ({
                 <span>
                   {isTwoScenes
                     ? 'Storyboard da Cena 1 (Grade 2×3 · 6 Quadros · 1080×1920)'
+                    : isSingleFrame
+                    ? 'Imagem Única 9:16 (1 Cena · 1080×1920)'
                     : is4Scenes
                     ? 'Storyboard 2×2 (4 Cenas · 1080×1920)'
                     : is6Scenes
@@ -2100,6 +2105,8 @@ export const Produtos2Results: React.FC<Produtos2ResultsProps> = ({
                       result.storyboardImageUrl!,
                       isTwoScenes
                         ? `Storyboard Cena 1 (6 Quadros) — ${result.productName}`
+                        : isSingleFrame
+                        ? `Imagem Única 9:16 — ${result.productName}`
                         : is4Scenes
                         ? `Storyboard 4 Cenas — ${result.productName}`
                         : is6Scenes
@@ -2117,6 +2124,8 @@ export const Produtos2Results: React.FC<Produtos2ResultsProps> = ({
                       result.storyboardImageUrl!,
                       isTwoScenes
                         ? `Storyboard Cena 1 (6 Quadros) — ${result.productName}`
+                        : isSingleFrame
+                        ? `Imagem Única 9:16 — ${result.productName}`
                         : is4Scenes
                         ? `Storyboard 4 Cenas — ${result.productName}`
                         : is6Scenes
@@ -2206,8 +2215,8 @@ export const Produtos2Results: React.FC<Produtos2ResultsProps> = ({
                 </span>
               </div>
 
-              {/* Grade dos Quadrantes (4 no modo 4F, 6 no modo Duas Cenas, 9 nos modos de 1 cena) */}
-              <div className={`grid ${is4Scenes ? 'grid-cols-2' : is6Scenes || isTwoScenes ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-3'} gap-1.5`}>
+              {/* Grade dos Quadrantes (1 no modo 1F, 4 no modo 4F, 6 no modo Duas Cenas, 9 nos modos de 1 cena) */}
+              <div className={`grid ${isSingleFrame ? 'grid-cols-1' : is4Scenes ? 'grid-cols-2' : is6Scenes || isTwoScenes ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-3'} gap-1.5`}>
                 {audit.quadrants.slice(0, quadrantLimit1).map((q) => {
                   const qStyle = getStatusClasses(q.status);
                   return (
@@ -2443,6 +2452,8 @@ export const Produtos2Results: React.FC<Produtos2ResultsProps> = ({
                 <span>
                   {isTwoScenes
                     ? 'Prompt do Veo 3 — Cena 1 (10s · 6 Micro-Cenas)'
+                    : isSingleFrame
+                    ? `Prompt do Veo 3 (${result.duration}s · Imagem Única 1 Frame)`
                     : is4Scenes
                     ? 'Prompt do Veo 3 (10s · 4 Cenas)'
                     : is6Scenes

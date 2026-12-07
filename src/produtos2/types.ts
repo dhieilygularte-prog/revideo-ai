@@ -5,11 +5,12 @@ import type { Produtos2AchadinhosResultState, AchadinhosSpeechParts } from './pr
 export type Produtos2SubMode = 'produtos_geral' | 'vestuario_masculino';
 export type Produtos2MaleSubOption = 'calcados' | 'roupas';
 export type Produtos2Duration = 8 | 10 | 15;
-export type Produtos2SceneMode = '1_cena_10s_4f' | '1_cena_10s_6f' | '1_cena_10s' | '1_cena_15s' | '2_cenas_10s' | 'modo_leilao' | 'modo_achadinhos';
+export type Produtos2SceneMode = '1_cena_10s_1f' | '1_cena_10s_4f' | '1_cena_10s_6f' | '1_cena_10s' | '1_cena_15s' | '2_cenas_10s' | 'modo_leilao' | 'modo_achadinhos';
 export type Produtos2Influencer = 'Homem' | 'Mulher' | null;
 export type Produtos2ClientGender = 'Masculino' | 'Feminino' | 'Unissex';
 export type Produtos2SpeechMode = 'com_fala' | 'sem_fala';
 export type Produtos2Framing = 'com_rosto' | 'sem_rosto' | 'pov';
+export type Produtos2ImageAngle = 'corpo_inteiro' | 'parte_superior' | 'parte_inferior';
 export type Produtos2Scenario = 'padrao_uso' | 'em_casa';
 export type Produtos2MaleClothStyle = 'storyboard' | 'pov' | 'espelho';
 export type Produtos2CopyEngine = 'banco' | 'aurora_copy';
@@ -83,6 +84,8 @@ export interface Produtos2FormState {
   speechMode: Produtos2SpeechMode;
   useSpeechIntro?: boolean;
   framing: Produtos2Framing;
+  imageAngle?: Produtos2ImageAngle;
+  imageAngleAutoFilled?: boolean;
   scenario: Produtos2Scenario;
   variations: Produtos2Variation[];
   maleClothStyle: Produtos2MaleClothStyle;
@@ -154,6 +157,8 @@ export interface Produtos2ResultState {
   speechMode: Produtos2SpeechMode;
   useSpeechIntro?: boolean;
   framing: Produtos2Framing;
+  imageAngle?: Produtos2ImageAngle;
+  imageAngleAutoFilled?: boolean;
   scenario: Produtos2Scenario;
   influencerResolved: 'Homem' | 'Mulher';
   clientGender: Produtos2ClientGender;

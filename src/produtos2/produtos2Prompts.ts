@@ -2,6 +2,7 @@ import {
   Produtos2ClientGender,
   Produtos2Duration,
   Produtos2Framing,
+  Produtos2ImageAngle,
   Produtos2MaleClothStyle,
   Produtos2MaleSubOption,
   Produtos2Scenario,
@@ -91,15 +92,44 @@ export interface SceneVariationInfo {
  * - 2 variações: divide em 2: cenas 1 a 4 (metade inicial na 1ª cor) e cenas 5 a 9 (segunda metade na 2ª cor).
  * - 3 variações: cenas 1, 2 e 3 (1ª cor); cenas 4, 5 e 6 (2ª cor); cenas 7, 8 e 9 (3ª cor).
  */
+export function getImageAngleRuleText(
+  imageAngle: Produtos2ImageAngle = 'corpo_inteiro',
+  framing: Produtos2Framing = 'com_rosto'
+): string {
+  if (framing === 'pov') {
+    if (imageAngle === 'parte_superior') {
+      return 'ÂNGULO PARTE SUPERIOR (POV): Câmera na altura do peito/ombros para cima, mostrando apenas as mãos interagindo com o produto próximo ao tronco superior/rosto (sem mostrar rosto ou pernas).';
+    }
+    if (imageAngle === 'parte_inferior') {
+      return 'ÂNGULO PARTE INFERIOR (POV): Câmera inclinada do peito/barriga para baixo em primeira pessoa, destacando mãos e peça inferior/calçado (sem mostrar rosto ou cabeça).';
+    }
+    return 'ÂNGULO POV (PRIMEIRA PESSOA): Mostrar somente as mãos em primeira pessoa com o produto.';
+  }
+
+  if (imageAngle === 'parte_superior') {
+    return framing === 'sem_rosto'
+      ? 'ÂNGULO PARTE SUPERIOR (DO PEITO PARA CIMA · SEM ROSTO): Enquadrar obrigatoriamente DO PEITO PARA CIMA (do meio do tórax/peito até o pescoço/queixo, cortando o rosto para não exibi-lo). Foco total no tronco superior, ombros, camiseta/camisa e mãos próximas ao peito. PROIBIDO mostrar cintura, pernas ou corpo inteiro.'
+      : 'ÂNGULO PARTE SUPERIOR (DO PEITO PARA CIMA): Enquadrar obrigatoriamente DO PEITO PARA CIMA (peitoral, ombros, pescoço, cabeça/rosto e topo da cabeça). Foco nítido na região superior para valorizar bonés, chapéus, camisetas, camisas e mãos próximas ao tronco/rosto. PROIBIDO enquadrar cintura, pernas ou corpo inteiro distante.';
+  }
+
+  if (imageAngle === 'parte_inferior') {
+    return 'ÂNGULO PARTE INFERIOR (DO PEITO PARA BAIXO): Enquadrar obrigatoriamente DO PEITO / MEIO DO TÓRAX PARA BAIXO (iniciando na altura do peito/meio da barriga e descendo pela cintura, quadris, calça/bermuda, pernas até os pés). PROIBIDO mostrar cabeça, rosto ou pescoço; a câmera começa do peito para baixo para destacar perfeitamente bermudas, calças e peças inferiores.';
+  }
+
+  return framing === 'sem_rosto'
+    ? 'ÂNGULO DE CORPO INTEIRO (SEM ROSTO): Enquadrar a pessoa de corpo inteiro do pescoço/queixo até os pés (cortando o rosto acima do queixo), exibindo o visual completo no cenário.'
+    : 'ÂNGULO DE CORPO INTEIRO: Enquadrar a pessoa de corpo inteiro (da cabeça aos pés), exibindo o visual completo com o produto em contexto real no cenário.';
+}
+
 export function getSceneVariationInfo(
   sceneNumber: number,
   variations: { name?: string; photos?: string[] }[] = [],
-  totalScenes: 4 | 6 | 9 = 9
+  totalScenes: 1 | 4 | 6 | 9 = 9
 ): SceneVariationInfo | null {
   const active = (variations || []).filter(
     (v) => (v.name && v.name.trim().length > 0) || (v.photos && v.photos.length > 0)
   );
-  if (active.length <= 1) return null;
+  if (totalScenes === 1 || active.length <= 1) return null;
 
   if (totalScenes === 4) {
     if (active.length === 2) {
@@ -432,6 +462,7 @@ export function buildProdutos2StoryboardImagePrompt(params: {
   visualMap: Produtos2VisualMapItem[];
   avatarDescription: string;
   framing: Produtos2Framing;
+  imageAngle?: Produtos2ImageAngle;
   scenarioDescription: string;
   scenes: Produtos2SceneItem[];
   productInfo?: string;
@@ -441,7 +472,7 @@ export function buildProdutos2StoryboardImagePrompt(params: {
   dialogueDescription?: string;
   dialogueScript?: string;
   speakers?: Array<{ speaker: string; gender?: string; speech: string }>;
-  sceneCount?: 4 | 6 | 9;
+  sceneCount?: 1 | 4 | 6 | 9;
   scenePartIndex?: 1 | 2;
 }): string {
   const {
@@ -451,6 +482,7 @@ export function buildProdutos2StoryboardImagePrompt(params: {
     visualMap,
     avatarDescription,
     framing,
+    imageAngle = 'corpo_inteiro',
     scenarioDescription,
     scenes,
     productInfo,
@@ -464,9 +496,13 @@ export function buildProdutos2StoryboardImagePrompt(params: {
     scenePartIndex = 1,
   } = params;
 
-  const totalScenes: 4 | 6 | 9 = explicitSceneCount || (scenes.length === 4 ? 4 : scenes.length === 6 ? 6 : 9);
+  const totalScenes: 1 | 4 | 6 | 9 =
+    explicitSceneCount ||
+    (scenes.length === 1 ? 1 : scenes.length === 4 ? 4 : scenes.length === 6 ? 6 : 9);
   const gridDesc =
-    totalScenes === 4
+    totalScenes === 1
+      ? 'FOTOGRAFIA ÚNICA VERTICAL 9:16 EM TELA CHEIA (1 única imagem completa de ponta a ponta, SEM divisão em grade, SEM quadros, SEM bordas)'
+      : totalScenes === 4
       ? 'grade 2x2 (2 colunas x 2 linhas), com EXATAMENTE 4 cenas em quadrantes grandes de alta resolução (Quadro 1 topo esquerdo, Quadro 2 topo direito, Quadro 3 inferior esquerdo, Quadro 4 inferior direito)'
       : totalScenes === 6
       ? 'grade 2x3 (2 colunas x 3 linhas), com EXATAMENTE 6 cenas numeradas de 1 a 6'
@@ -483,10 +519,12 @@ export function buildProdutos2StoryboardImagePrompt(params: {
 
   const framingLabel =
     framing === 'com_rosto'
-      ? 'com rosto (a pessoa aparece inteira, com rosto, principalmente no gancho e no fechamento/CTA)'
+      ? 'com rosto (a pessoa aparece com rosto visível de forma natural, salvo se o ângulo selecionado for Parte inferior do peito para baixo)'
       : framing === 'sem_rosto'
-      ? 'sem rosto (enquadrar sempre do pescoço para baixo, o rosto nunca aparece em nenhum quadro)'
+      ? 'sem rosto (o rosto nunca aparece em nenhum quadro; corte sempre do pescoço/queixo para baixo)'
       : 'POV em primeira pessoa (mostrar somente as mãos do usuário interagindo com o produto, nunca mostrar rosto ou corpo)';
+
+  const imageAngleRule = getImageAngleRuleText(imageAngle, framing);
 
   const isPackaged = isPackagedProductOnly(
     productName,
@@ -607,8 +645,61 @@ PROIBIÇÃO ABSOLUTA: NUNCA gere todos os ${totalScenes} quadros na mesma cor! �
     : '';
 
   const charactersSection = dialogueInfo.isDialogue
-    ? `PERSONAGENS EM CENA E INTERAÇÃO (DIÁLOGO): Dois personagens principais em interação direta e expressiva (Mulher e Homem), mantendo rigorosa continuidade física, de roupas e de traços em todos os ${totalScenes} quadros. ${avatarDescription}. Enquadramento: ${framingLabel}.${dialogueScriptBlock}`
-    : `PERSONAGEM: ${avatarDescription}, o mesmo em todos os quadros. Enquadramento: ${framingLabel}.`;
+    ? `PERSONAGENS EM CENA E INTERAÇÃO (DIÁLOGO): Dois personagens principais em interação direta e expressiva (Mulher e Homem), mantendo rigorosa continuidade física, de roupas e de traços em todos os ${totalScenes} quadros. ${avatarDescription}. Enquadramento: ${framingLabel}. ${imageAngleRule}.${dialogueScriptBlock}`
+    : `PERSONAGEM: ${avatarDescription}, o mesmo em todos os quadros. Enquadramento: ${framingLabel}. ${imageAngleRule}.`;
+
+  if (totalScenes === 1) {
+    const primaryVarNote =
+      activeVars.length >= 2
+        ? `\nVARIAÇÃO PRINCIPAL EM FOCO: Como esta é UMA ÚNICA FOTOGRAFIA (1 Frame), retrate o produto na cor/variação principal "${activeVars[0].name || '1ª Variação'}" 100% idêntica à foto de referência, mantendo exatamente a quantidade real do anúncio (sem duplicar unidades).`
+        : '';
+
+    const singleSceneDesc = sanitizedScenes[0]
+      ? getUnifiedSceneDescription(sanitizedScenes[0])
+      : `${avatarDescription} apresentando ${productName} em ${scenarioDescription}.`;
+
+    const singlePackagedNotice = isPackaged
+      ? `\n\n═══════════════════════════════════════════════════════════════════\n⚠️ REGRA INEGOCIÁVEL DE EMBALAGEM FECHADA / PACOTES LACRADOS (TIKTOK SHOP):\nO produto nas fotos de referência consiste em PACOTES FECHADOS / EMBALAGEM LACRADA.\nÉ TERMINANTEMENTE E SEVERAMENTE PROIBIDO desenhar o pacote aberto, rasgado, fraldas avulsas/soltas fora do pacote ou testes derramando líquidos/água!\nNa fotografia gerada, o que deve ser desenhado e segurado pela pessoa é EXCLUSIVAMENTE o PACOTE FECHADO idêntico às fotos reais anexadas!\n═══════════════════════════════════════════════════════════════════\n`
+      : '';
+
+    const singleQtyNotice = qtyInfo.isKit
+      ? `\n\n═══════════════════════════════════════════════════════════════════\n⚠️ TRAVA ESTRITA DE QUANTIDADE DE PRODUTO (KIT DE ${qtyInfo.quantity} UNIDADES):\nO anúncio é de um kit de EXATAMENTE ${qtyInfo.quantity} unidades/pacotes. Mostre rigorosamente e exatamente ${qtyInfo.quantity} pacotes/itens na cena (nunca mostre quantidade diferente)!\n═══════════════════════════════════════════════════════════════════\n`
+      : `\n\n═══════════════════════════════════════════════════════════════════\n⚠️ TRAVA ESTRITA DE QUANTIDADE DE PRODUTO (1 UNIDADE INDIVIDUAL):\nO anúncio é de 1 produto único. Mostre estritamente 1 única unidade do produto na cena — NUNCA mostre 2 ou mais unidades na mesma tela!\n═══════════════════════════════════════════════════════════════════\n`;
+
+    const singleRawPrompt = `Crie UMA ÚNICA FOTOGRAFIA VERTICAL 9:16 EM TELA CHEIA na mais alta resolução fotográfica 4K UHD (2160x3840 ou 1080x1920, proporção 9:16), ocupando 100% da imagem de ponta a ponta (full-bleed, fotografia única real e contínua). Gravação com nitidez cristalina de câmera de smartphone moderno topo de linha, sem película plástica, névoa leitosa ou imagem pálida/desbotada.
+
+PROIBIÇÃO CRÍTICA DE GRADE / STORYBOARD DIVIDIDO:
+- NÃO crie grade 2x2, 2x3 ou 3x3!
+- NÃO divida a imagem em múltiplos quadros!
+- NÃO coloque colagem, moldura branca, bordas arredondadas nem números (1, 2, 3...) sobre a imagem!
+- Gere EXATAMENTE UMA ÚNICA CENA FOTOGRÁFICA VERTICAL (1 Frame completo em tela cheia), pronta para servir como imagem inicial de animação 9:16 no Veo / Flow.${primaryVarNote}${singlePackagedNotice}${singleQtyNotice}${oralCareNotice}${apparelNotice}
+
+REGRA MANDATÓRIA DE ÂNGULO E ENQUADRAMENTO DA IMAGEM (OBRIGATÓRIO RESPEITAR 100%):
+- ${imageAngleRule}
+- Enquadramento de rosto/pessoa: ${framingLabel}
+
+Use as fotos anexadas como referência absoluta do produto. Preserve fielmente (PRODUCT LOCK): ${sanitizedProductLock.join('; ')}.
+O produto "${productName}" DEVE estar claramente visível e em destaque 100% idêntico às fotos de referência na imagem única (não redesenhar, não embelezar, não trocar cor, não acrescentar peças, botões ou bolsos extras e não simplificar detalhes).
+
+REGRAS MANDATÓRIAS DE FIDELIDADE TOTAL AO PRODUTO ANEXADO:
+1. TRAVA ESTRITA DE QUANTIDADE: Mostre exatamente a quantidade do anúncio (${qtyInfo.isKit ? `kit de ${qtyInfo.quantity} unidades` : '1 unidade única'}).
+2. LOGOMARCA, NOME DO FABRICANTE E NOME DO PRODUTO: A marca, a logomarca, o emblema/símbolo e o nome impressos ou bordados no próprio produto nas fotos de referência DEVEM aparecer 100% idênticos. JAMAIS apague ou deixe lisa a área da logo!
+3. ROUPAS E VESTUÁRIO 100% FIÉIS: Quando o produto for roupa/boné/calçado, reproduza 100% botões, bolsos, costuras, textura do tecido, estampa e cor reais sem inventar elementos.
+4. PROPORÇÃO REAL E SEPARAÇÃO MÃO-PRODUTO: Escala humana 1:1 realista; mãos anatômicas com 5 dedos perfeitos segurando de forma limpa sem cobrir logomarca ou detalhes-chave.
+5. PROIBIÇÃO DE BOLSAS (TIKTOK SHOP): Se o produto à venda NÃO for bolsa ou mochila, a pessoa NÃO pode usar ou carregar nenhuma bolsa/mochila.
+6. EMBALAGEM LIMPA: PROIBIDO desenhar site/URL ou código de barras/QR code em caixas ou embalagens.
+
+${dialogueInfo.isDialogue ? `PERSONAGENS: ${avatarDescription} (diálogo entre Mulher e Homem em cena).` : `PERSONAGEM: ${avatarDescription}.`}
+CENÁRIO E ILUMINAÇÃO: ${scenarioDescription}.
+CENA ÚNICA A FOTOGRAFAR (FRAME INICIAL 9:16):
+${singleSceneDesc}
+${finalCopy?.trim() ? `\nContexto temático da oferta/copy (apenas para inspirar a postura e expressão natural, NUNCA escrever textos na imagem): "${finalCopy}"` : ''}${extraInstructions}
+
+Estilo: fotografia ultra-realista com qualidade ótica de smartphone moderno topo de linha (iPhone 16 Pro / Galaxy S24 Ultra), estética UGC autêntica de anúncio de alta conversão, textura de pele natural, cores vivas, vibrantes e sem dominante amarelada, névoa leitosa ou aspecto opaco.
+PROIBIÇÃO EXCLUSIVA DE INTERFACE EXTERNA: NÃO adicionar frases flutuantes na tela, legendas, textos publicitários, ícone de carrinho de compras, botões, setas, preços, interface de aplicativo, logotipo do TikTok, nome de usuário/@ ou marca d'água externa.`;
+
+    return sanitizeStoryboardPromptForFidelity(singleRawPrompt, productName, productInfo);
+  }
 
   const rawPrompt = `Crie UMA ÚNICA IMAGEM VERTICAL na mais alta resolução fotográfica 4K UHD (2160x3840 ou 1080x1920, proporção 9:16) de storyboard fotográfico ultra-realista em ${gridDesc} em ordem de leitura (esquerda para direita, de cima para baixo). Quadros de tamanho igual, cantos arredondados, separados por uma borda branca fina, sobre fundo branco puro (#FFFFFF). Gravação com nitidez cristalina de câmera de smartphone moderno topo de linha, sem película plástica, névoa leitosa ou imagem pálida/desbotada.${variationsBlock}${scenePartNote}${packagedNotice}${quantityNotice}${oralCareNotice}${apparelNotice}
 
@@ -672,6 +763,7 @@ export function buildProdutos2VeoPrompt(params: {
   finalCopy: string;
   influencerResolved: 'Homem' | 'Mulher';
   framing: Produtos2Framing;
+  imageAngle?: Produtos2ImageAngle;
   productLock: string[];
   avatarDescription: string;
   scenarioDescription: string;
@@ -682,7 +774,7 @@ export function buildProdutos2VeoPrompt(params: {
   dialogueDescription?: string;
   dialogueScript?: string;
   speakers?: Array<{ speaker: string; gender?: string; speech: string }>;
-  sceneCount?: 4 | 6 | 9;
+  sceneCount?: 1 | 4 | 6 | 9;
   scenePartIndex?: 1 | 2;
 }): string {
   const {
@@ -693,6 +785,7 @@ export function buildProdutos2VeoPrompt(params: {
     finalCopy,
     influencerResolved,
     framing,
+    imageAngle = 'corpo_inteiro',
     productLock,
     avatarDescription,
     scenarioDescription,
@@ -707,11 +800,19 @@ export function buildProdutos2VeoPrompt(params: {
     scenePartIndex = 1,
   } = params;
 
-  const totalScenes: 4 | 6 | 9 = explicitSceneCount || (scenes.length === 4 ? 4 : scenes.length === 6 ? 6 : 9);
+  const totalScenes: 1 | 4 | 6 | 9 =
+    explicitSceneCount ||
+    (scenes.length === 1 ? 1 : scenes.length === 4 ? 4 : scenes.length === 6 ? 6 : 9);
+
+  if (totalScenes === 1) {
+    return buildProdutos2VeoPrompt1Scene(params);
+  }
 
   if (totalScenes === 4) {
     return buildProdutos2VeoPrompt4Scenes(params);
   }
+
+  const imageAngleRule = getImageAngleRuleText(imageAngle, framing);
 
   const gridLabel = totalScenes === 6 ? (scenePartIndex === 2 ? '2x3 (Cena 2)' : '2x3 (Cena 1)') : '3x3';
 
@@ -1023,7 +1124,8 @@ Nas cenas em que cada personagem estiver falando com o rosto visível, os lábio
 PERSONAGEM
 ========================
 ${avatarDescription} — o mesmo em todas as cenas.
-${framingPersonRule}`;
+${framingPersonRule}
+${imageAngleRule}`;
 
   const correspondenceLines = Array.from({ length: totalScenes }, (_, idx) => {
     const n = idx + 1;
@@ -1131,6 +1233,204 @@ ${prioritySection}`;
 }
 
 /**
+ * Constrói o Prompt dedicado do Veo 3 / Flow para o Modo 1 Cena · 10s · 1 Frame (Imagem Única 9:16)
+ * Anima uma única fotografia vertical 9:16 por 10 segundos com movimentos contínuos, respeitando Com Fala vs Sem Fala e o Ângulo escolhido.
+ */
+export function buildProdutos2VeoPrompt1Scene(params: {
+  productName: string;
+  duration?: Produtos2Duration;
+  speechMode: Produtos2SpeechMode;
+  useSpeechIntro?: boolean;
+  finalCopy: string;
+  influencerResolved: 'Homem' | 'Mulher';
+  framing: Produtos2Framing;
+  imageAngle?: Produtos2ImageAngle;
+  productLock: string[];
+  avatarDescription: string;
+  scenarioDescription: string;
+  scenes: Produtos2SceneItem[];
+  additionalInstructions?: string;
+  variations?: { name: string; photos: string[] }[];
+  isDialogue?: boolean;
+  dialogueDescription?: string;
+  dialogueScript?: string;
+  speakers?: Array<{ speaker: string; gender?: string; speech: string }>;
+}): string {
+  const {
+    productName,
+    duration = 10,
+    speechMode,
+    useSpeechIntro = false,
+    finalCopy,
+    influencerResolved,
+    framing,
+    imageAngle = 'corpo_inteiro',
+    productLock = [],
+    avatarDescription,
+    scenarioDescription,
+    scenes = [],
+    additionalInstructions,
+    isDialogue,
+    dialogueDescription,
+    dialogueScript,
+    speakers,
+  } = params;
+
+  const dialogueInfo = detectDialogueInfo({
+    isDialogue,
+    dialogueDescription,
+    dialogueScript,
+    speakers,
+    additionalInstructions,
+    finalCopy,
+  });
+  const isDialogueActive = dialogueInfo.isDialogue && speechMode === 'com_fala';
+  const safeSpeech = applySpeechIntro(finalCopy, Boolean(useSpeechIntro));
+  const imageAngleRule = getImageAngleRuleText(imageAngle, framing);
+  const isPov = framing === 'pov';
+  const isAdultMale = influencerResolved === 'Homem';
+
+  const singleSpeaker = !isDialogueActive && Array.isArray(speakers) && speakers.length === 1 ? speakers[0] : undefined;
+  const voiceGender = singleSpeaker?.gender === 'masculina'
+    ? 'MASCULINA'
+    : singleSpeaker?.gender === 'feminina'
+    ? 'FEMININA'
+    : isAdultMale ? 'MASCULINA' : 'FEMININA';
+  const accentMatch = additionalInstructions?.match(/sotaque\s+([a-záàâãéêíóôõúç]+)/i);
+  const accentClause = accentMatch ? `, com sotaque ${accentMatch[1]}` : '';
+
+  const productLockBullets = productLock
+    .map((item) => `- ${item.replace(/^[-•*]\s*/, '')}`)
+    .join('\n');
+
+  const framingPersonRule =
+    framing === 'com_rosto'
+      ? speechMode === 'com_fala'
+        ? `Com rosto: ${isAdultMale ? 'o apresentador' : 'a apresentadora'} mantém expressão natural e animada olhando para a câmera, com sincronização labial perfeita acompanhando a fala em português do Brasil.`
+        : `Com rosto: ${isAdultMale ? 'o apresentador' : 'a apresentadora'} mantém expressão natural e sorridente de satisfação, SEM mexer a boca como se estivesse falando.`
+      : framing === 'sem_rosto'
+      ? `Sem rosto: manter o enquadramento sempre abaixo do queixo/pescoço — nunca revelar o rosto durante toda a movimentação.`
+      : `POV em primeira pessoa: mostrar apenas mãos e antebraços interagindo com ${productName}; nunca mostrar rosto ou corpo.`;
+
+  const baseSceneDesc = scenes?.[0]
+    ? getUnifiedSceneDescription(scenes[0])
+    : `${isAdultMale ? 'O apresentador' : 'A apresentadora'} apresenta ${productName} em ${scenarioDescription} com naturalidade.`;
+
+  const extraInstructionsLine = additionalInstructions?.trim()
+    ? `\nINSTRUÇÕES ADICIONAIS DO USUÁRIO (RESPEITAR): ${additionalInstructions.trim()}`
+    : '';
+
+  const speechWordsAudioOnlyLines: string[] = [];
+  if (speechMode === 'com_fala') {
+    const lowerCopy = safeSpeech.toLowerCase();
+    if (lowerCopy.includes('tiktok') || lowerCopy.includes('tik tok')) {
+      speechWordsAudioOnlyLines.push(
+        `- A palavra "TikTok" existe SOMENTE NA LOCUÇÃO. NÃO gerar logotipo, marca d'água ou texto na tela.`
+      );
+    }
+    if (lowerCopy.includes('carrinho')) {
+      speechWordsAudioOnlyLines.push(
+        `- A palavra "carrinho" existe SOMENTE NA LOCUÇÃO. NÃO desenhar carrinho ou botão na tela.`
+      );
+    }
+    speechWordsAudioOnlyLines.push(
+      `- "${productName}" e as especificações existem SOMENTE NA LOCUÇÃO. NÃO escrever palavras ou números na tela.`
+    );
+  }
+
+  const audioSection =
+    speechMode === 'com_fala'
+      ? isDialogueActive
+        ? `========================
+LOCUÇÃO E DIÁLOGO — MUITO IMPORTANTE
+========================
+Usar vozes naturais em português do Brasil conforme o roteiro abaixo, em fluxo contínuo dentro dos ${duration} segundos:
+${dialogueInfo.dialogueScript || safeSpeech}
+
+RITMO E SINCRONIA:
+Fala natural, expressiva, ágil e espontânea, sem repetir frases, com sincronia labial natural quando o rosto estiver visível.
+${speechWordsAudioOnlyLines.join('\n')}`
+        : `========================
+LOCUÇÃO — MUITO IMPORTANTE (COM FALA)
+========================
+Usar UMA ÚNICA VOZ ${voiceGender} adulta em português do Brasil${accentClause}.
+A fala abaixo deve ser pronunciada UMA ÚNICA VEZ em fluxo contínuo durante os ${duration} segundos, sem cortes e sem repetições:
+
+FALAR EXATAMENTE UMA VEZ:
+"${safeSpeech}"
+
+RITMO E TOM DA FALA:
+Voz rápida, eufórica, natural e empolgada, estilo UGC autêntico compartilhando uma novidade imperdível, sem pausas longas, sem voz robótica e sem cortar palavras.${framing === 'com_rosto' && imageAngle !== 'parte_inferior' ? ' Sincronia labial natural perfeita com o rosto visível.' : ''}
+${speechWordsAudioOnlyLines.join('\n')}`
+      : `========================
+ÁUDIO — SEM FALA (MUITO IMPORTANTE)
+========================
+NÃO usar locução. NÃO usar narração. NÃO gerar nenhuma fala ou voz humana.
+Ninguém fala no vídeo e ninguém mexe a boca como se estivesse falando.
+Usar apenas som ambiente natural e discreto do cenário junto com uma trilha instrumental leve e animada acompanhando o movimento da cena.`;
+
+  const mouthQuietDirective =
+    speechMode === 'sem_fala'
+      ? ' BOCA FECHADA / SEM FALAR: a pessoa não fala nem movimenta os lábios.'
+      : '';
+
+  const fullPrompt = `# PROMPT VEO 3 / FLOW — ${productName.toUpperCase()}
+## VÍDEO VERTICAL 9:16 — 1 CENA DE ${duration} SEGUNDOS (IMAGEM ÚNICA / IMAGE-TO-VIDEO)
+
+========================
+IMPORTANTE SOBRE A IMAGEM ANEXADA (FRAME ÚNICO INICIAL 9:16)
+========================
+A imagem anexada é uma FOTOGRAFIA ÚNICA VERTICAL 9:16 completa em tela cheia (NÃO é storyboard dividido em quadros).
+- Use esta imagem diretamente como ponto de partida visual (frame inicial real) e anime a cena de forma orgânica, contínua e realista durante os ${duration} segundos.
+- Preserve rigorosamente a mesma pessoa, a mesma roupa, o mesmo cenário, a mesma iluminação e o mesmo enquadramento/ângulo da imagem anexada.
+- NÃO crie cortes bruscos para outros cenários, NÃO divida a tela e NÃO adicione bordas ou números.
+
+========================
+ÂNGULO E ENQUADRAMENTO OBRIGATÓRIOS
+========================
+- ${imageAngleRule}
+- ${framingPersonRule}
+- Manter exatamente esse enquadramento/corte de câmera do início (0,0s) ao fim (${duration},0s), apenas com movimentos orgânicos e controlados de smartphone UGC (leve push-in, micro-oscilação natural de mão ou pequeno ajuste angular sem nunca sair do ângulo escolhido).
+
+========================
+ROTEIRO DE MOVIMENTOS CONTÍNUOS (0,0s A ${duration},0s)
+========================
+PERSONAGEM: ${avatarDescription}.
+CENÁRIO: ${scenarioDescription}.
+CONTEXTO VISUAL DA CENA ÚNICA: ${baseSceneDesc}${extraInstructionsLine}
+
+- **0,0s a 3,0s (Abertura a partir da imagem inicial):** A partir exatamente da pose e composição da imagem anexada, ${isPov ? 'as mãos iniciam movimento natural suave ajustando e destacando' : `${isAdultMale ? 'o apresentador' : 'a apresentadora'} ganha vida com postura natural, gestos expressivos e movimento suave apresentando`} ${productName} diante da câmera.${mouthQuietDirective}
+- **3,0s a 7,0s (Demonstração ativa em movimento contínuo):** Movimento orgânico contínuo das mãos e do corpo valorizando o caimento, textura, acabamento ou uso real de ${productName} dentro de ${scenarioDescription}. A câmera de smartphone faz um leve push-in suave aproximando para destacar os detalhes reais do produto mantendo exatamente o ângulo (${imageAngle === 'parte_superior' ? 'do peito para cima' : imageAngle === 'parte_inferior' ? 'do peito para baixo' : 'corpo inteiro'}).${mouthQuietDirective}
+- **7,0s a ${duration},0s (Fechamento e destaque final):** Movimento fluido retornando ao enquadramento equilibrado com gesto positivo e natural das mãos destacando ${productName}, mantendo o produto nítido e centralizado até o final.${mouthQuietDirective}
+
+========================
+FIDELIDADE DO PRODUTO (PRODUCT LOCK & BLINDAGEM ANTI-MORPHING)
+========================
+Manter ${productName} 100% idêntico à imagem anexada e às fotos de referência originais durante os ${duration} segundos:
+${productLockBullets}
+- PROIBIDO alterar cor, formato, estampa, tecido, botões, bolsos, costuras ou logomarca original do produto durante a animação.
+- BLINDAGEM MÃO-PRODUTO: Sempre 5 dedos anatômicos naturais por mão, segurando pelas laterais ou empunhadura limpa sem derreter ou fundir ao produto e sem cobrir a logomarca.
+- GEOMETRIA RÍGIDA: Nenhuma peça pode surgir do nada, sumir ou esticar/entortar durante o movimento.
+
+${audioSection}
+
+========================
+VÍDEO LIMPO — PROIBIÇÕES ABSOLUTAS
+========================
+- Formato vertical 9:16 preenchendo 100% da tela.
+- Aparência real de gravação com smartphone (UGC autêntico, cores vivas, sem aparência artificial/3D).
+- NÃO adicionar marca d'água, logo do TikTok, @usuário, textos flutuantes, legendas, preços, números, stickers, ícone de carrinho ou botões de compra.
+- NÃO gerar site/URL nem código de barras/QR code em embalagens.
+
+PRIORIDADE MÁXIMA:
+1. Animar continuamente a imagem única 9:16 anexada durante ${duration} segundos sem cortes artificiais nem tela dividida.
+2. Preservar 100% a fidelidade visual de ${productName} (cor, modelo, logomarca, detalhes) e do ângulo escolhido (${imageAngle === 'parte_superior' ? 'Parte superior: peito para cima' : imageAngle === 'parte_inferior' ? 'Parte inferior: peito para baixo' : 'Corpo inteiro'}).
+3. ${speechMode === 'com_fala' ? `Reproduzir a fala validada uma única vez de forma rápida, natural e sem cortes: "${safeSpeech}"` : 'SEM FALA ALGUMA: ninguém fala e ninguém mexe os lábios; apenas som ambiente e trilha leve.'}`;
+
+  return appendFidelityLockToVeoPrompt(fullPrompt);
+}
+
+/**
  * Constrói o Prompt dedicado do Veo 3 para o Modo 4 Cenas (Grade 2x2, 10s)
  * Estrutura em 10 Seções seguindo estritamente as diretrizes de fidelidade e UGC.
  */
@@ -1142,6 +1442,7 @@ export function buildProdutos2VeoPrompt4Scenes(params: {
   finalCopy: string;
   influencerResolved: 'Homem' | 'Mulher';
   framing: Produtos2Framing;
+  imageAngle?: Produtos2ImageAngle;
   productLock: string[];
   avatarDescription: string;
   scenarioDescription: string;
@@ -1161,6 +1462,7 @@ export function buildProdutos2VeoPrompt4Scenes(params: {
     finalCopy,
     influencerResolved,
     framing,
+    imageAngle = 'corpo_inteiro',
     productLock = [],
     avatarDescription,
     scenarioDescription,
@@ -1245,15 +1547,18 @@ export function buildProdutos2VeoPrompt4Scenes(params: {
     ? `Manter o modelo e detalhes do produto idênticos. Nas cenas onde o produto alternar de cor entre os quadros do storyboard (Quadros 1 a 4), reproduza com total fidelidade em cada cena a cor exata retratada no respectivo Quadro correspondente do storyboard anexado.`
     : `Não alterar a aparência do produto entre as cenas. Não redesenhar, não trocar cor, não acrescentar peças e não simplificar detalhes.`;
 
+  const imageAngleRule4 = getImageAngleRuleText(imageAngle, framing);
   // 4. Personagem / POV e Ambiente
   let charactersOrPovSection = '';
   if (isPov) {
     charactersOrPovSection = `Vídeo filmado exclusivamente em primeira pessoa (POV). NUNCA mostrar o rosto, a cabeça, o tronco ou as pernas do apresentador.
 Mostrar apenas mãos e antebraços ${isAdultMale ? 'masculinos' : 'femininos'}, com movimentos humanos naturais e foco bem definido no produto.
+${imageAngleRule4}
 O fundo pode ficar suavemente desfocado, mas o produto precisa permanecer visível e reconhecível.
 Cenário: ${scenarioDescription}, com iluminação natural. Manter o mesmo ambiente e a mesma iluminação durante as quatro cenas.`;
   } else {
     charactersOrPovSection = `${avatarDescription}.
+${imageAngleRule4}
 A personagem deve parecer uma pessoa real gravando um vídeo espontâneo para compartilhar uma descoberta útil.
 Cenário: ${scenarioDescription}.
 Estética de gravação de smartphone, movimentos humanos naturais, textura de pele realista e iluminação natural.
@@ -1401,8 +1706,16 @@ O resultado deve parecer uma gravação autêntica e real, com ${productName} cl
  */
 export function getNineSceneTimings(
   duration: Produtos2Duration,
-  sceneCount: 4 | 6 | 9 = 9
+  sceneCount: 1 | 4 | 6 | 9 = 9
 ): { start: string; end: string }[] {
+  if (sceneCount === 1) {
+    return [
+      {
+        start: '0.0',
+        end: duration === 15 ? '15.0' : duration === 8 ? '8.0' : '10.0',
+      },
+    ];
+  }
   if (sceneCount === 4) {
     return [
       { start: '0.0', end: '2.5' },
@@ -1628,11 +1941,12 @@ export function buildDefaultProdutos2Plan(params: {
   influencerResolved: 'Homem' | 'Mulher';
   clientGender: Produtos2ClientGender;
   framing: Produtos2Framing;
+  imageAngle?: Produtos2ImageAngle;
   scenario: Produtos2Scenario;
   additionalInstructions?: string;
   variationNames: string[];
   variations?: { name: string; photos: string[] }[];
-  sceneCount?: 4 | 6 | 9;
+  sceneCount?: 1 | 4 | 6 | 9;
   scenePartIndex?: 1 | 2;
 }): {
   productLock: string[];
@@ -1651,6 +1965,7 @@ export function buildDefaultProdutos2Plan(params: {
     duration,
     influencerResolved,
     framing,
+    imageAngle = 'corpo_inteiro',
     scenario,
     additionalInstructions,
     variationNames,
@@ -1717,7 +2032,28 @@ export function buildDefaultProdutos2Plan(params: {
   const sLast = sentences[sentences.length - 1] || s1;
 
   const visualMap: Produtos2VisualMapItem[] =
-    sceneCount === 4
+    sceneCount === 1
+      ? [
+          {
+            excerpt: s1,
+            intent: 'Abertura imediata a partir da imagem única',
+            visualProof: `${productName} em destaque com enquadramento ${imageAngle === 'parte_superior' ? 'do peito para cima' : imageAngle === 'parte_inferior' ? 'do peito para baixo' : 'de corpo inteiro'}`,
+            scenes: '1',
+          },
+          {
+            excerpt: s2,
+            intent: 'Demonstração contínua em movimento',
+            visualProof: `Uso prático e exibição de detalhes reais de ${productName} em ${scenarioDescription}`,
+            scenes: '1',
+          },
+          {
+            excerpt: sLast,
+            intent: 'Fechamento e chamada para ação (CTA)',
+            visualProof: `Destaque final positivo de ${productName}`,
+            scenes: '1',
+          },
+        ]
+      : sceneCount === 4
       ? [
           {
             excerpt: s1,
@@ -1959,8 +2295,38 @@ export function buildDefaultProdutos2Plan(params: {
     ];
   }
 
+  const singleFrameFramingLabel =
+    framing === 'pov'
+      ? 'Plano POV único em primeira pessoa (somente mãos e produto)'
+      : imageAngle === 'parte_superior'
+      ? framing === 'sem_rosto'
+        ? 'Enquadramento parte superior do peito até o pescoço/queixo (sem rosto)'
+        : 'Enquadramento parte superior do peito para cima com rosto'
+      : imageAngle === 'parte_inferior'
+      ? 'Enquadramento parte inferior do peito para baixo (sem rosto/cabeça)'
+      : framing === 'sem_rosto'
+      ? 'Enquadramento de corpo inteiro do pescoço/queixo até os pés (sem rosto)'
+      : 'Enquadramento de corpo inteiro com rosto visível';
+
+  const singleFrameSubjectDesc =
+    framing === 'pov'
+      ? `Mãos ${isAdultMale ? 'masculinas' : 'femininas'} em primeira pessoa apresentando e segurando ${productName} em ${scenarioDescription}, exibindo o produto nítido e fiel às fotos de referência.`
+      : imageAngle === 'parte_inferior'
+      ? `${isAdultMale ? 'Homem' : 'Mulher'} em enquadramento do peito para baixo em ${scenarioDescription}, exibindo perfeitamente ${productName} no corpo/uso prático com postura natural.`
+      : imageAngle === 'parte_superior'
+      ? `${isAdultMale ? 'Homem' : 'Mulher'} em enquadramento do peito para cima em ${scenarioDescription}, exibindo e destacando ${productName} com nitidez e naturalidade.`
+      : `${isAdultMale ? 'Homem' : 'Mulher'} em enquadramento de corpo inteiro em ${scenarioDescription}, apresentando e demonstrando ${productName} de forma natural e realista.`;
+
   const selectedRawScenes =
-    sceneCount === 4
+    sceneCount === 1
+      ? [
+          {
+            framing: singleFrameFramingLabel,
+            action: singleFrameSubjectDesc,
+            cameraMovement: 'Movimento orgânico e contínuo de câmera de smartphone (leve push-in suave destacando o produto sem trocar o ângulo).',
+          },
+        ]
+      : sceneCount === 4
       ? [
           rawScenes[0], // Cena 1: gancho visual e apresentação imediata
           rawScenes[1], // Cena 2: contexto / quantidade organizada
