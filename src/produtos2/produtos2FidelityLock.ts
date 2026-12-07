@@ -64,8 +64,31 @@ export function isNoLogoDescription(desc?: string | null): boolean {
   const clean = (desc || '').trim();
   if (!clean) return true;
   if (/^(?:liso|vazio|ausente|nenhum[ao]?|n\/a|none)$/i.test(clean)) return true;
-  return /\b(?:nenhum[ao]?\s+(?:logo|logomarca|marca|emblema|texto|bordado)|sem\s+(?:logo|logomarca|marca|emblema|texto|estampa|bordado)|n[aã]o\s+(?:possui|tem|h[aá]|cont[eé]m|apresenta)|totalmente\s+lis[ao]|lis[ao]\s+sem|no\s+logo)\b/i.test(
+  return /\b(?:nenhum[ao]?\s+(?:logo|logomarca|marca|emblema|texto|estampa|bordado)|sem\s+(?:logo|logomarca|marca|emblema|texto|estampa|bordado)|n[aã]o\s+(?:possui|tem|h[aá]|cont[eé]m|apresenta|se\s+aplica|(?:[eé]\s+)?aplic[aá]vel)|totalmente\s+lis[ao]|lis[ao]\s+sem|no\s+logo)\b/i.test(
     clean
+  );
+}
+
+/**
+ * Detecta falso positivo de auditoria quando o produto de referência não tem logo/texto
+ * e o auditor apenas observou que "a logomarca não é aplicável" ou "não possui logomarca visível",
+ * sem apontar nenhuma outra divergência real ou logo inventada.
+ */
+export function isFalsePositiveNoLogoAuditIssue(issue?: string | null): boolean {
+  const lower = (issue || '').trim().toLowerCase();
+  if (!lower) return false;
+
+  const mentionsLogoTopic = /\b(?:logo|logomarca|marca|emblema)\b/i.test(lower);
+  if (!mentionsLogoTopic) return false;
+
+  const hasGenuineOtherDefectOrInvention =
+    /\b(?:inventad[ao]s?|fict[ií]ci[ao]s?|adicionad[ao]s?|desenh[oa]u|aparece(?:u)?\s+uma\s+logo|diferente|errad[ao]s?|divergente|trocad[ao]s?|incorret[ao]s?|alterad[ao]s?|mudou|removid[ao]s?|faltando|desproporcional|bot[oõ]es?|bolsos?|costuras?|estampad[ao]|quantidade|unidades?|site|url|c[oó]digo\s+de\s+barras|dentes|abert[oa]s?|bolsa|mochila|deformad[ao]|morphing)\b/i.test(
+      lower
+    );
+  if (hasGenuineOtherDefectOrInvention) return false;
+
+  return /(?:n[aã]o\s+(?:[eé]\s+)?aplic[aá]vel|nao\s+(?:e\s+)?aplicavel|n[aã]o\s+se\s+aplica|n[aã]o\s+(?:possui|tem|h[aá])\s+(?:uma?\s+)?(?:logo|logomarca|marca)|sem\s+(?:logo|logomarca|marca)(?:\s+vis[ií]vel)?|inexistente|produto\s+(?:est[aá]\s+)?fiel)/i.test(
+    lower
   );
 }
 

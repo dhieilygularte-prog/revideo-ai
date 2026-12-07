@@ -42,6 +42,7 @@ import {
   appendFidelityLockToVeoPrompt,
   detectProductQuantity,
   isApparelProduct,
+  isFalsePositiveNoLogoAuditIssue,
   isNoLogoDescription,
   isOralCareProduct,
   isPackagedProductOnly,
@@ -4258,7 +4259,8 @@ PASSO 2 — REGRAS DE OURO DA FISCALIZAÇÃO POR QUADRANTE:
        - Se a parte específica onde fica a logo está visível e desobstruída, "logoPartVisible": true; se coberta naturalmente pela pessoa/mão, "logoPartVisible": false e "logoFaithful": true.
        - Quando "logoPartVisible": true e a logo foi removida, apagada, deixada lisa ou alterada: "logoFaithful": false, nota BAIXA entre 45 e 58 (< 60 VERMELHO) e explique em "issue" em português.
      * SE "hasReferenceLogo" for false (produto original é LISO, SEM logo e SEM texto):
-       - Se a imagem gerada manteve o produto liso sem inventar logo nem texto: "logoPartVisible": false, "logoFaithful": true.
+       - Se a imagem gerada manteve o produto liso sem inventar logo nem texto e está fiel às referências: "logoPartVisible": false, "logoFaithful": true, DEVE dar nota VERDE ALTA entre 95 e 100 (>= 95) e escrever em "issue": "Cena X: Produto idêntico à referência (liso, sem logomarca — OK)".
+       - PROIBIDO dar nota abaixo de 90 (Amarelo) ou reclamar que "a logomarca não é aplicável", "não se aplica" ou "não possui logomarca visível" quando o produto de referência NÃO tem logomarca!
        - Se a imagem gerada INVENTOU ou DESENHOU qualquer logomarca, emblema, bordado ou texto fictício no produto que NÃO existe nas referências: "logoPartVisible": true, "logoFaithful": false, nota BAIXA entre 40 e 55 (< 60 VERMELHO) e escreva em "issue": "Na Cena X, o produto está diferente: foi inventada uma logomarca/texto fictício que não existe nas fotos de referência (o produto original é liso)."
    - 5 GRUPOS PERICIAIS DO DETECTOR:
      * Grupo 1 (Identidade e Modelo): Mesmo modelo e silhueta exata das fotos de referência.
@@ -4396,8 +4398,15 @@ Retorne ESTRITAMENTE JSON válido EM PORTUGUÊS:
               const parsed = JSON.parse(completion.choices[0]?.message?.content || '{}');
               if (parsed && Array.isArray(parsed.quadrants) && parsed.quadrants.length > 0) {
                 rawQuadrants = parsed.quadrants;
-                hasReferenceLogo = Boolean(parsed.hasReferenceLogo);
                 referenceLogoDescription = String(parsed.referenceLogoDescription || '').trim();
+                const lockSaysNoLogo = /PRODUTO LISO SEM LOGOMARCA|SEM LOGOMARCA E SEM TEXTO/i.test(lockContext);
+                hasReferenceLogo =
+                  Boolean(parsed.hasReferenceLogo) &&
+                  !isNoLogoDescription(referenceLogoDescription) &&
+                  !lockSaysNoLogo;
+                if (!hasReferenceLogo) {
+                  referenceLogoDescription = '';
+                }
                 const pTok = completion.usage?.prompt_tokens || 3500;
                 const cTok = completion.usage?.completion_tokens || 700;
                 lastAuditUsage = {
@@ -4470,6 +4479,15 @@ Retorne ESTRITAMENTE JSON válido EM PORTUGUÊS:
             : ' presente na foto de referência';
           issue = `Na Cena ${sceneNum}, o produto está diferente: a logomarca original do fabricante${logoRefText} foi removida ou não aparece idêntica na peça.`;
         }
+      } else if (
+        productVisible &&
+        !hasReferenceLogo &&
+        rawScore < 90 &&
+        isFalsePositiveNoLogoAuditIssue(issue)
+      ) {
+        // Proteção contra falso positivo amarelo quando o produto de referência não possui logo (logo não aplicável)
+        rawScore = Math.max(rawScore, 96);
+        issue = `Cena ${sceneNum}: Produto idêntico à referência (liso, sem logomarca — ${rawScore}%)`;
       }
 
       // Proteção contra falso positivo entre variações anexadas:

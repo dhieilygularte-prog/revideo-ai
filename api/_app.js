@@ -3182,8 +3182,21 @@ function isNoLogoDescription(desc) {
   const clean = (desc || "").trim();
   if (!clean) return true;
   if (/^(?:liso|vazio|ausente|nenhum[ao]?|n\/a|none)$/i.test(clean)) return true;
-  return /\b(?:nenhum[ao]?\s+(?:logo|logomarca|marca|emblema|texto|bordado)|sem\s+(?:logo|logomarca|marca|emblema|texto|estampa|bordado)|n[aã]o\s+(?:possui|tem|h[aá]|cont[eé]m|apresenta)|totalmente\s+lis[ao]|lis[ao]\s+sem|no\s+logo)\b/i.test(
+  return /\b(?:nenhum[ao]?\s+(?:logo|logomarca|marca|emblema|texto|estampa|bordado)|sem\s+(?:logo|logomarca|marca|emblema|texto|estampa|bordado)|n[aã]o\s+(?:possui|tem|h[aá]|cont[eé]m|apresenta|se\s+aplica|(?:[eé]\s+)?aplic[aá]vel)|totalmente\s+lis[ao]|lis[ao]\s+sem|no\s+logo)\b/i.test(
     clean
+  );
+}
+function isFalsePositiveNoLogoAuditIssue(issue) {
+  const lower = (issue || "").trim().toLowerCase();
+  if (!lower) return false;
+  const mentionsLogoTopic = /\b(?:logo|logomarca|marca|emblema)\b/i.test(lower);
+  if (!mentionsLogoTopic) return false;
+  const hasGenuineOtherDefectOrInvention = /\b(?:inventad[ao]s?|fict[ií]ci[ao]s?|adicionad[ao]s?|desenh[oa]u|aparece(?:u)?\s+uma\s+logo|diferente|errad[ao]s?|divergente|trocad[ao]s?|incorret[ao]s?|alterad[ao]s?|mudou|removid[ao]s?|faltando|desproporcional|bot[oõ]es?|bolsos?|costuras?|estampad[ao]|quantidade|unidades?|site|url|c[oó]digo\s+de\s+barras|dentes|abert[oa]s?|bolsa|mochila|deformad[ao]|morphing)\b/i.test(
+    lower
+  );
+  if (hasGenuineOtherDefectOrInvention) return false;
+  return /(?:n[aã]o\s+(?:[eé]\s+)?aplic[aá]vel|nao\s+(?:e\s+)?aplicavel|n[aã]o\s+se\s+aplica|n[aã]o\s+(?:possui|tem|h[aá])\s+(?:uma?\s+)?(?:logo|logomarca|marca)|sem\s+(?:logo|logomarca|marca)(?:\s+vis[ií]vel)?|inexistente|produto\s+(?:est[aá]\s+)?fiel)/i.test(
+    lower
   );
 }
 function appendFidelityLockToVeoPrompt(prompt) {
@@ -7134,7 +7147,8 @@ PASSO 2 \u2014 REGRAS DE OURO DA FISCALIZA\xC7\xC3O POR QUADRANTE:
        - Se a parte espec\xEDfica onde fica a logo est\xE1 vis\xEDvel e desobstru\xEDda, "logoPartVisible": true; se coberta naturalmente pela pessoa/m\xE3o, "logoPartVisible": false e "logoFaithful": true.
        - Quando "logoPartVisible": true e a logo foi removida, apagada, deixada lisa ou alterada: "logoFaithful": false, nota BAIXA entre 45 e 58 (< 60 VERMELHO) e explique em "issue" em portugu\xEAs.
      * SE "hasReferenceLogo" for false (produto original \xE9 LISO, SEM logo e SEM texto):
-       - Se a imagem gerada manteve o produto liso sem inventar logo nem texto: "logoPartVisible": false, "logoFaithful": true.
+       - Se a imagem gerada manteve o produto liso sem inventar logo nem texto e est\xE1 fiel \xE0s refer\xEAncias: "logoPartVisible": false, "logoFaithful": true, DEVE dar nota VERDE ALTA entre 95 e 100 (>= 95) e escrever em "issue": "Cena X: Produto id\xEAntico \xE0 refer\xEAncia (liso, sem logomarca \u2014 OK)".
+       - PROIBIDO dar nota abaixo de 90 (Amarelo) ou reclamar que "a logomarca n\xE3o \xE9 aplic\xE1vel", "n\xE3o se aplica" ou "n\xE3o possui logomarca vis\xEDvel" quando o produto de refer\xEAncia N\xC3O tem logomarca!
        - Se a imagem gerada INVENTOU ou DESENHOU qualquer logomarca, emblema, bordado ou texto fict\xEDcio no produto que N\xC3O existe nas refer\xEAncias: "logoPartVisible": true, "logoFaithful": false, nota BAIXA entre 40 e 55 (< 60 VERMELHO) e escreva em "issue": "Na Cena X, o produto est\xE1 diferente: foi inventada uma logomarca/texto fict\xEDcio que n\xE3o existe nas fotos de refer\xEAncia (o produto original \xE9 liso)."
    - 5 GRUPOS PERICIAIS DO DETECTOR:
      * Grupo 1 (Identidade e Modelo): Mesmo modelo e silhueta exata das fotos de refer\xEAncia.
@@ -7264,8 +7278,12 @@ ${scenesContext}
             const parsed = JSON.parse(completion.choices[0]?.message?.content || "{}");
             if (parsed && Array.isArray(parsed.quadrants) && parsed.quadrants.length > 0) {
               rawQuadrants = parsed.quadrants;
-              hasReferenceLogo = Boolean(parsed.hasReferenceLogo);
               referenceLogoDescription = String(parsed.referenceLogoDescription || "").trim();
+              const lockSaysNoLogo = /PRODUTO LISO SEM LOGOMARCA|SEM LOGOMARCA E SEM TEXTO/i.test(lockContext);
+              hasReferenceLogo = Boolean(parsed.hasReferenceLogo) && !isNoLogoDescription(referenceLogoDescription) && !lockSaysNoLogo;
+              if (!hasReferenceLogo) {
+                referenceLogoDescription = "";
+              }
               const pTok = completion.usage?.prompt_tokens || 3500;
               const cTok = completion.usage?.completion_tokens || 700;
               lastAuditUsage = {
@@ -7312,6 +7330,9 @@ ${scenesContext}
           const logoRefText = referenceLogoDescription ? ` (${referenceLogoDescription})` : " presente na foto de refer\xEAncia";
           issue = `Na Cena ${sceneNum}, o produto est\xE1 diferente: a logomarca original do fabricante${logoRefText} foi removida ou n\xE3o aparece id\xEAntica na pe\xE7a.`;
         }
+      } else if (productVisible && !hasReferenceLogo && rawScore < 90 && isFalsePositiveNoLogoAuditIssue(issue)) {
+        rawScore = Math.max(rawScore, 96);
+        issue = `Cena ${sceneNum}: Produto id\xEAntico \xE0 refer\xEAncia (liso, sem logomarca \u2014 ${rawScore}%)`;
       }
       if (activeVariations.length >= 2 && !mentionsMissingLogo && rawScore < 90) {
         const allVarWords = activeVariations.flatMap((v) => String(v.name || "").toLowerCase().split(/[\s/,-]+/)).filter((w) => w.length >= 3);
