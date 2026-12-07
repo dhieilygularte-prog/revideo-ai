@@ -648,6 +648,19 @@ PROIBIÇÃO ABSOLUTA: NUNCA gere todos os ${totalScenes} quadros na mesma cor! �
     ? `PERSONAGENS EM CENA E INTERAÇÃO (DIÁLOGO): Dois personagens principais em interação direta e expressiva (Mulher e Homem), mantendo rigorosa continuidade física, de roupas e de traços em todos os ${totalScenes} quadros. ${avatarDescription}. Enquadramento: ${framingLabel}. ${imageAngleRule}.${dialogueScriptBlock}`
     : `PERSONAGEM: ${avatarDescription}, o mesmo em todos os quadros. Enquadramento: ${framingLabel}. ${imageAngleRule}.`;
 
+  const isExplicitNoLogo = sanitizedProductLock.some((item) =>
+    /PRODUTO LISO SEM LOGOMARCA|SEM LOGOMARCA E SEM TEXTO|SEM LOGO E SEM TEXTO/i.test(item)
+  );
+  const noLogoWarningBanner = isExplicitNoLogo
+    ? `\n\n═══════════════════════════════════════════════════════════════════\n⚠️ PROIBIÇÃO ABSOLUTA DE INVENTAR LOGO OU TEXTO (PRODUTO 100% LISO):\nAs fotos de referência mostram o produto TOTALMENTE LISO — SEM logomarca, SEM emblema, SEM bordado e SEM texto!\nÉ TERMINANTEMENTE PROIBIDO inventar, bordar, estampar ou desenhar qualquer logo, letra, palavra, escudo ou estampa fictícia em "${productName}". Mantenha a peça 100% lisa e fiel às fotos originais!\n═══════════════════════════════════════════════════════════════════`
+    : '';
+  const logoOrPlainRuleText = isExplicitNoLogo
+    ? 'PRODUTO 100% LISO (SEM LOGO E SEM TEXTO): O produto das fotos de referência NÃO possui logomarca, bordado nem texto. Mantenha a superfície 100% lisa e PROÍBA qualquer logo, símbolo ou palavra inventada!'
+    : 'LOGOMARCA OU SUPERFÍCIE LISA 100% FIEL ÀS FOTOS: Se houver logomarca, bordado, emblema ou texto impresso no próprio produto nas fotos de referência, reproduza 100% idênticos. SE as fotos mostrarem o produto LISO sem logo nem texto, mantenha-o 100% LISO — JAMAIS invente logo ou texto fictício!';
+  const closingLogoClause = isExplicitNoLogo
+    ? 'mantendo obrigatoriamente o produto 100% liso sem inventar logo nem texto fictício'
+    : 'preservando fielmente a aparência real do produto (com a logomarca original caso exista nas fotos, ou 100% liso caso não possua logo)';
+
   if (totalScenes === 1) {
     const primaryVarNote =
       activeVars.length >= 2
@@ -672,18 +685,18 @@ PROIBIÇÃO CRÍTICA DE GRADE / STORYBOARD DIVIDIDO:
 - NÃO crie grade 2x2, 2x3 ou 3x3!
 - NÃO divida a imagem em múltiplos quadros!
 - NÃO coloque colagem, moldura branca, bordas arredondadas nem números (1, 2, 3...) sobre a imagem!
-- Gere EXATAMENTE UMA ÚNICA CENA FOTOGRÁFICA VERTICAL (1 Frame completo em tela cheia), pronta para servir como imagem inicial de animação 9:16 no Veo / Flow.${primaryVarNote}${singlePackagedNotice}${singleQtyNotice}${oralCareNotice}${apparelNotice}
+- Gere EXATAMENTE UMA ÚNICA CENA FOTOGRÁFICA VERTICAL (1 Frame completo em tela cheia), pronta para servir como imagem inicial de animação 9:16 no Veo / Flow.${primaryVarNote}${noLogoWarningBanner}${singlePackagedNotice}${singleQtyNotice}${oralCareNotice}${apparelNotice}
 
 REGRA MANDATÓRIA DE ÂNGULO E ENQUADRAMENTO DA IMAGEM (OBRIGATÓRIO RESPEITAR 100%):
 - ${imageAngleRule}
 - Enquadramento de rosto/pessoa: ${framingLabel}
 
 Use as fotos anexadas como referência absoluta do produto. Preserve fielmente (PRODUCT LOCK): ${sanitizedProductLock.join('; ')}.
-O produto "${productName}" DEVE estar claramente visível e em destaque 100% idêntico às fotos de referência na imagem única (não redesenhar, não embelezar, não trocar cor, não acrescentar peças, botões ou bolsos extras e não simplificar detalhes).
+O produto "${productName}" DEVE estar claramente visível e em destaque 100% idêntico às fotos de referência na imagem única (não redesenhar, não embelezar, não trocar cor, não acrescentar peças, botões, logos, textos ou bolsos extras e não simplificar detalhes).
 
 REGRAS MANDATÓRIAS DE FIDELIDADE TOTAL AO PRODUTO ANEXADO:
 1. TRAVA ESTRITA DE QUANTIDADE: Mostre exatamente a quantidade do anúncio (${qtyInfo.isKit ? `kit de ${qtyInfo.quantity} unidades` : '1 unidade única'}).
-2. LOGOMARCA, NOME DO FABRICANTE E NOME DO PRODUTO: A marca, a logomarca, o emblema/símbolo e o nome impressos ou bordados no próprio produto nas fotos de referência DEVEM aparecer 100% idênticos. JAMAIS apague ou deixe lisa a área da logo!
+2. ${logoOrPlainRuleText}
 3. ROUPAS E VESTUÁRIO 100% FIÉIS: Quando o produto for roupa/boné/calçado, reproduza 100% botões, bolsos, costuras, textura do tecido, estampa e cor reais sem inventar elementos.
 4. PROPORÇÃO REAL E SEPARAÇÃO MÃO-PRODUTO: Escala humana 1:1 realista; mãos anatômicas com 5 dedos perfeitos segurando de forma limpa sem cobrir logomarca ou detalhes-chave.
 5. PROIBIÇÃO DE BOLSAS (TIKTOK SHOP): Se o produto à venda NÃO for bolsa ou mochila, a pessoa NÃO pode usar ou carregar nenhuma bolsa/mochila.
@@ -701,7 +714,7 @@ PROIBIÇÃO EXCLUSIVA DE INTERFACE EXTERNA: NÃO adicionar frases flutuantes na 
     return sanitizeStoryboardPromptForFidelity(singleRawPrompt, productName, productInfo);
   }
 
-  const rawPrompt = `Crie UMA ÚNICA IMAGEM VERTICAL na mais alta resolução fotográfica 4K UHD (2160x3840 ou 1080x1920, proporção 9:16) de storyboard fotográfico ultra-realista em ${gridDesc} em ordem de leitura (esquerda para direita, de cima para baixo). Quadros de tamanho igual, cantos arredondados, separados por uma borda branca fina, sobre fundo branco puro (#FFFFFF). Gravação com nitidez cristalina de câmera de smartphone moderno topo de linha, sem película plástica, névoa leitosa ou imagem pálida/desbotada.${variationsBlock}${scenePartNote}${packagedNotice}${quantityNotice}${oralCareNotice}${apparelNotice}
+  const rawPrompt = `Crie UMA ÚNICA IMAGEM VERTICAL na mais alta resolução fotográfica 4K UHD (2160x3840 ou 1080x1920, proporção 9:16) de storyboard fotográfico ultra-realista em ${gridDesc} em ordem de leitura (esquerda para direita, de cima para baixo). Quadros de tamanho igual, cantos arredondados, separados por uma borda branca fina, sobre fundo branco puro (#FFFFFF). Gravação com nitidez cristalina de câmera de smartphone moderno topo de linha, sem película plástica, névoa leitosa ou imagem pálida/desbotada.${variationsBlock}${noLogoWarningBanner}${scenePartNote}${packagedNotice}${quantityNotice}${oralCareNotice}${apparelNotice}
 
 Use as fotos anexadas como referência absoluta do produto. Preserve fielmente (PRODUCT LOCK): ${sanitizedProductLock.join('; ')}.
 ${productIdentityRule}
@@ -712,7 +725,7 @@ REGRA DO PRIMEIRO QUADRO (QUADRO 1 / HOOK DE ATENÇÃO):
 
 AS 10 REGRAS MANDATÓRIAS DE FIDELIDADE TOTAL AO PRODUTO ANEXADO E CALIBRAGEM PARA APROVAÇÃO >=90% NOS AUDITORES DE STORYBOARD E VÍDEO:
 1. TRAVA ESTRITA DE QUANTIDADE DE PRODUTO: Em todos os quadros onde o produto for exibido, nunca colocar quantidade diferente do anúncio! Se o anúncio é de 1 celular, relógio ou perfume, NUNCA pode aparecer 2 celulares/relógios/perfumes na tela em nenhum frame. Se o anúncio é kit de 4 pacotes de fraldas, NUNCA pode aparecer 3 ou 5 pacotes na tela em nenhum frame: devem aparecer SEMPRE e RIGOROSAMENTE a quantidade exata (ex.: exatamente 4 pacotes).
-2. LOGOMARCA, NOME DO FABRICANTE E NOME DO PRODUTO: A marca, a logomarca, o emblema/símbolo e o nome do produto que estão impressos, estampados ou gravados no próprio produto nas fotos de referência DEVEM aparecer 100% idênticos (mesmo desenho, formato, cor, proporção e posição exata na peça) em TODOS os quadros onde essa parte estiver visível. JAMAIS remova, apague ou deixe lisa a área onde fica a logomarca original do fabricante no produto!
+2. ${logoOrPlainRuleText}
 3. PRODUTOS DE USO ORAL SEM "ANTES E DEPOIS" E SEM CLAREAMENTO: Para produtos de higiene ou uso oral (escova de dentes, irrigador oral, enxaguante, etc.), fazer o vídeo SEM mostrar dentes em close e SEM dar a entender que houve clareamento dental.
 4. ROUPAS E PEÇAS DE VESTUÁRIO 100% FIÉIS: Quando o produto for roupas, a peça precisa ser 100% fiel no tocante a botões, costuras, pespontos, cores, detalhes, caimento e padrão visual às fotos de referência.
 5. PROPORÇÃO E TAMANHO REAL (PROIBIDO APARENTAR SER MAIOR): O produto NÃO pode aparentar ser maior do que o produto mostrado nas fotos de referência reais. Manter proporções humanas e escala 100% realistas em relação às mãos e corpo do apresentador.
@@ -744,9 +757,9 @@ DIRETRIZ CRÍTICA DE CORES VIVAS, NITIDEZ ÓPTICA E ZERO AMARELAMENTO / ZERO OPA
 
 ${scenesLines}
 
-Mantenha continuidade de produto, logomarca original do fabricante no produto, personagem, ambiente e iluminação entre as cenas relacionadas. Cada quadro deve parecer uma fotografia real e utilizável como referência de futura animação.
+Mantenha continuidade de produto, aparência exata da peça (com sua logomarca original caso possua nas fotos, ou 100% lisa sem inventar logo/texto caso não possua), personagem, ambiente e iluminação entre as cenas relacionadas. Cada quadro deve parecer uma fotografia real e utilizável como referência de futura animação.
 Adicionar SOMENTE os números 1 a ${totalScenes} em pequenos selos circulares brancos com número preto, no canto superior esquerdo de cada quadro.
-PROIBIÇÃO EXCLUSIVA DE INTERFACE EXTERNA E PELÍCULA PLÁSTICA: NÃO adicionar frases flutuantes na tela, legendas, textos publicitários externos, ícone de carrinho de compras, botões, setas, preços, interface de aplicativo, logotipo do TikTok ou de rede social, nome de usuário/@, marca d'água externa, NUNCA incluir nenhum site (URL) ou código de barras em nenhuma caixa, pacote ou embalagem, E NUNCA gerar imagem com aspecto de película plástica opaca por cima, névoa leitosa ou palidez desbotada (mantendo obrigatoriamente a logomarca original do fabricante impressa no próprio produto com nitidez e cores fiéis).`;
+PROIBIÇÃO EXCLUSIVA DE INTERFACE EXTERNA E PELÍCULA PLÁSTICA: NÃO adicionar frases flutuantes na tela, legendas, textos publicitários externos, ícone de carrinho de compras, botões, setas, preços, interface de aplicativo, logotipo do TikTok ou de rede social, nome de usuário/@, marca d'água externa, NUNCA incluir nenhum site (URL) ou código de barras em nenhuma caixa, pacote ou embalagem, E NUNCA gerar imagem com aspecto de película plástica opaca por cima, névoa leitosa ou palidez desbotada (${closingLogoClause}).`;
 
   return sanitizeStoryboardPromptForFidelity(rawPrompt, productName, productInfo);
 }
@@ -1068,7 +1081,7 @@ Usar apenas som ambiente natural do cenário e uma trilha instrumental animada e
     speechMode === 'com_fala'
       ? isDialogueActive
         ? `PRIORIDADE MÁXIMA:
-1. Vídeo limpo, sem marca d'água, sem logo do TikTok, sem @, sem carrinho e sem nenhum texto adicionado; a marca/logo que já está impressa no produto aparece idêntica às fotos de referência.
+1. Vídeo limpo, sem marca d'água, sem logo do TikTok, sem @, sem carrinho e sem nenhum texto adicionado; reproduzir o produto 100% fiel às fotos de referência (mantendo a logo original caso exista, ou 100% liso sem inventar logo nem texto caso o produto não tenha).
 2. A mulher fala exclusivamente: “${womanSpeech}”
 3. O homem fala exclusivamente o restante da copy: “${manSpeech}”
 4. O diálogo completo é falado exatamente uma vez, sem introduções extras, sem reinícios e sem repetições.
@@ -1080,7 +1093,7 @@ Usar apenas som ambiente natural do cenário e uma trilha instrumental animada e
 10. Recriar as ${totalScenes} cenas na ordem dos números correspondentes aos quadros de 1 a ${totalScenes} do storyboard anexado.
 11. Fazer um vídeo rápido, realista e muito dinâmico.`
         : `PRIORIDADE MÁXIMA:
-1. vídeo limpo: sem marca d'água, sem logo do TikTok, sem @, sem carrinho e sem nenhum texto adicionado; a marca/logo que já está impressa no produto aparece idêntica às fotos;
+1. vídeo limpo: sem marca d'água, sem logo do TikTok, sem @, sem carrinho e sem nenhum texto adicionado; reproduzir o produto 100% fiel às fotos (com a logo original caso exista, ou 100% liso sem inventar logo/texto caso não exista);
 2. ${copyStartClause}
 3. locução RÁPIDA E EUFÓRICA (estilo contando uma novidade imperdível), garantindo ritmo ágil para falar todo o texto com clareza sem cortes;
 4. usar as cenas como tradução visual da copy;
@@ -1091,7 +1104,7 @@ Usar apenas som ambiente natural do cenário e uma trilha instrumental animada e
 9. fazer um vídeo rápido e muito dinâmico;
 10. usar uma única locução contínua, sem repetições.`
       : `PRIORIDADE MÁXIMA:
-1. vídeo limpo: sem marca d'água, sem logo do TikTok, sem @, sem carrinho e sem nenhum texto adicionado; a marca/logo que já está impressa no produto aparece idêntica às fotos;
+1. vídeo limpo: sem marca d'água, sem logo do TikTok, sem @, sem carrinho e sem nenhum texto adicionado; reproduzir o produto 100% fiel às fotos (com a logo original caso exista, ou 100% liso sem inventar logo/texto caso não exista);
 2. seguir a ordem das cenas definida pela copy;
 3. usar as cenas como tradução visual e demonstração real do produto;
 4. fidelidade absoluta ao produto (PRODUCT LOCK) e às cores retratadas em cada um dos quadros de 1 a ${totalScenes} do storyboard anexado;
@@ -1144,7 +1157,7 @@ NÃO adicionar logotipo de nenhuma rede social ou aplicativo.
 NÃO adicionar textos, legendas, números, ícones, botões ou stickers.
 NÃO adicionar site, endereço de site, link, URL ou domínio em caixas, pacotes ou embalagens do produto.
 NÃO adicionar código de barras, barras ou QR code em nenhuma embalagem, pacote ou caixa de produto.
-EXCEÇÃO: a marca, o logo e os textos que já estão impressos no próprio produto (iguais às fotos de referência e ao storyboard) DEVEM aparecer, idênticos, sempre que aquela parte do produto estiver visível.
+EXCEÇÃO: se houver marca, logo ou textos impressos no próprio produto nas fotos de referência e no storyboard, eles DEVEM aparecer idênticos; se o produto for liso sem logo nem texto, NÃO invente nenhuma marca ou texto sobre ele.
 
 IMPORTANTE SOBRE A IMAGEM ANEXADA (STORYBOARD DE REFERÊNCIA — ${totalScenes} QUADROS NUMERADOS):
 A imagem anexada é uma grade ${gridLabel} de storyboard contendo EXATAMENTE ${totalScenes} quadros numerados de 1 a ${totalScenes} em ordem de leitura.
@@ -1171,7 +1184,7 @@ FIDELIDADE DO PRODUTO (PRODUCT LOCK & BLINDAGEM PERICIAL >=90%)
 ========================
 Manter ${productName} exatamente como aparece no storyboard e nas fotos:
 ${productLockBullets}
-${productLockColorClause} A marca, a logomarca/emblema e os textos do fabricante impressos no próprio produto DEVEM aparecer 100% idênticos às fotos de referência em todas as cenas em que aquela parte do produto estiver visível. Proibido apenas adicionar textos ou logos externos de redes sociais (como TikTok/@/carrinho) na tela.
+${productLockColorClause} Se houver marca, logomarca/emblema ou textos impressos no próprio produto nas fotos de referência, eles DEVEM aparecer 100% idênticos; se o produto das fotos for liso (sem logo e sem texto), mantenha-o 100% liso e NÃO invente nenhuma logo ou texto fictício. Proibido adicionar textos ou logos externos de redes sociais (como TikTok/@/carrinho) na tela.
 
 BLINDAGEM ANTI-MORPHING E CONTINUIDADE TEMPORAL NOS 5 GRUPOS DO DETECTOR DE VÍDEO (OBRIGATÓRIO):
 1. INTEGRIDADE DOS 5 GRUPOS DE COMPONENTES: Preservar 100% da identidade do modelo, corpo principal, base, conexões, cabos/fios, alças, tampas, bicos, fechos, botões, articulações e todas as unidades de kits do segundo 0.0s ao final. Nenhuma peça, bico, tampa ou botão pode desaparecer, surgir do nada ou mudar de formato durante o movimento.
@@ -1989,7 +2002,7 @@ export function buildDefaultProdutos2Plan(params: {
     .slice(0, 3);
 
   const productLock: string[] = [
-    `LOGOMARCA E IDENTIDADE DO FABRICANTE: Preservar 100% idênticos a logomarca, o emblema/símbolo e o nome da marca originais do fabricante impressos/estampados no próprio produto nas fotos de referência (mesmo desenho, cor, tamanho e posição exata na peça, jamais apagar ou alisar a logo do produto)`,
+    `FIDELIDADE DE MARCA OU SUPERFÍCIE LISA: Se as fotos de referência mostrarem logomarca, emblema, bordado ou texto no produto, preserve-os 100% idênticos (mesmo desenho, cor, tamanho e posição); SE o produto nas fotos for liso (sem logo, sem bordado e sem texto), mantenha-o 100% LISO e é PROIBIDO inventar ou desenhar qualquer logo ou texto fictício`,
     `Formato, silhueta, proporção, espessuras e dimensões exatas de ${productName} conforme fotos anexadas (Grupo 1 e Grupo 3 do Detector)`,
     colorsNote,
     `Estrutura física completa preservada 1:1 (Grupo 2 e Grupo 4 do Detector): corpo principal, bicos, tampas, cabos, alças, botões, costuras, textura e acabamento superficial (fosco/brilhante/metálico) sem redesenho e sem omissão de peças`,
@@ -2386,8 +2399,9 @@ AS 6 REGRAS DE OURO MANDATÓRIAS DE COMPLIANCE TIKTOK SHOP (ZERO-PUNIÇÃO):
    - Em todas as cenas em que o produto for exibido (Quadros 2, 3 e 4, e no Quadro 1 caso apareça):
    - Se o anúncio é de 1 unidade (ex.: 1 celular, 1 relógio, 1 perfume, 1 camisa): o produto DEVE ser retratado estritamente como 1 única unidade! NUNCA pode aparecer 2 celulares ou 2 relógios na mesma tela em nenhum frame.
    - Se o anúncio é de um kit de N unidades (ex.: kit de 4 pacotes de fraldas, combo com 3 camisetas): TODAS as tomadas do kit DEVEM mostrar RIGOROSAMENTE e EXATAMENTE N unidades (ex.: exatamente 4 pacotes, NUNCA 3 e NUNCA 5). 100% fiel à quantidade do anúncio.
-2. LOGOMARCA, NOME DO FABRICANTE E NOME DO PRODUTO 100% IDÊNTICOS:
-   - A marca, a logomarca, o emblema e o nome do produto impressos ou gravados no produto físico DEVEM ser 100% idênticos em tipografia, formato, desenho, cor, proporção e posição exata às fotos de referência. NUNCA distorcer, inventar marca genérica ou remover a marca original.
+2. LOGOMARCA, NOME DO FABRICANTE E NOME DO PRODUTO (OU PRODUTO LISO SEM LOGO):
+   - Se o produto nas fotos possuir marca, logomarca, emblema, bordado ou texto impressos/gravados nele, reproduza 100% idênticos em tipografia, formato, desenho, cor, proporção e posição exata. NUNCA distorcer ou remover.
+   - SE o produto nas fotos for LISO (sem nenhuma logomarca, bordado, símbolo ou texto visível), mantenha-o 100% LISO: é TERMINANTEMENTE PROIBIDO inventar, bordar, estampar ou adicionar qualquer logo ou texto fictício!
 3. PRODUTOS DE USO ORAL SEM ANTES E DEPOIS E SEM CLAREAMENTO DE DENTES:
    - Para produtos de higiene ou uso oral (irrigador oral, escova de dentes, enxaguante bucal, etc.): É EXPRESSAMENTE PROIBIDO mostrar "antes e depois" de clareamento de dentes ou dar a entender que houve clareamento dental. Fazer o vídeo SEM mostrar dentes em close de branqueamento (demonstrar o manuseio do aparelho, o jato de água na pia ou em um copo com água, bicos e botões, e a apresentadora sorrindo naturalmente com boca fechada ou acolhedora sem focar em dentes).
 4. ROUPAS E PEÇAS DE VESTUÁRIO 100% FIÉIS:
@@ -2412,11 +2426,10 @@ AS 6 REGRAS DE OURO MANDATÓRIAS DE COMPLIANCE TIKTOK SHOP (ZERO-PUNIÇÃO):
 REGRA DE OURO INVIOLÁVEL — LOGOMARCA DO FABRICANTE NO PRODUTO vs ELEMENTOS DE REDE SOCIAL:
 - DIFERENCIE TOTALMENTE:
   1) PROIBIDO: Logotipo do TikTok, marca d'água de rede social, @usuário, botões ou ícone de carrinho flutuantes na tela. A palavra "TikTok" NUNCA pode aparecer em "productLock", "avatarDescription", "scenarioDescription", "visualMap" nem em "scenes" (somente dentro de "adaptedCopy" se já fizer parte da fala).
-  2) OBRIGATÓRIO E SAGRADO: A logomarca, o emblema, o escudo/símbolo e o nome da marca DO PRÓPRIO FABRICANTE que estão impressos, bordados ou estampados NO PRODUTO nas fotos de referência DEVEM SER FIELMENTE REPRESENTADOS E PRESERVADOS 100% IDÊNTICOS!
-- Inspecione minuciosamente as fotos de referência anexadas procurando qualquer logomarca, emblema, símbolo gráfico ou texto de marca no produto (por exemplo: logo branca no encosto de um banco de exercícios, logo na lateral de um tênis, marca no painel de um eletrônico, rótulo de um frasco, etc.).
-- Preencha obrigatoriamente o campo "manufacturerLogoDescription" descrevendo com precisão cirúrgica a logomarca/marca visível no produto (formato, desenho, letras/símbolo, cor exata e localização exata na peça, ex.: "Logomarca geométrica branca em formato de escudo hexagonal com 'W' estilizado centralizada na parte superior do encosto preto do banco").
-- O 1º item do array "productLock" DEVE ser essa descrição exata da logomarca do fabricante e a exigência de que ela apareça idêntica em todas as cenas onde aquela parte do produto estiver visível.
-- Nas descrições das cenas ("scenes") em que a parte do produto com a logomarca aparece, mencione explicitamente a presença da logomarca original no local exato (ex.: "...exibindo o encosto preto com a logomarca branca original do fabricante no topo").
+  2) PRODUTO COM LOGO vs PRODUTO LISO: Se as fotos de referência mostrarem logomarca, emblema, bordado ou texto no produto, reproduza 100% IDÊNTICOS; se as fotos mostrarem o produto LISO sem logo e sem texto, NÃO invente nenhuma logomarca, símbolo ou texto!
+- Inspecione minuciosamente as fotos de referência anexadas procurando se o produto possui alguma logomarca, emblema, símbolo gráfico ou texto de marca real (ex: logo no encosto, lateral de tênis, boné bordado, painel de eletrônico, rótulo).
+- SE EXISTIR logomarca/texto real visível no produto: preencha "hasManufacturerLogo": true e "manufacturerLogoDescription" descrevendo com precisão cirúrgica o desenho/letras/cor/posição exata, e coloque essa descrição como 1º item do "productLock".
+- SE NÃO EXISTIR nenhuma logomarca, bordado ou texto no produto (produto liso/sem marca): preencha "hasManufacturerLogo": false, "manufacturerLogoDescription": "" (string vazia!), e coloque como 1º item do "productLock": "PRODUTO LISO SEM LOGOMARCA E SEM TEXTO (FIDELIDADE 1:1): As fotos de referência mostram o produto totalmente liso, sem logo, sem bordado e sem texto; é TERMINANTEMENTE PROIBIDO inventar ou desenhar qualquer logo ou texto fictício!". NUNCA mencione nem invente logomarca nas descrições das cenas ("scenes")!
 
 REGRA SAGRADA DE FIDELIDADE AO PRODUTO ANEXADO — PROIBIÇÃO ABSOLUTA DE INVENTAR PARTES NÃO FOTOGRAFADAS, CONTEÚDO DE EMBALAGENS LACRADAS OU ÂNGULOS NÃO VISÍVEIS (ANTI-REJEIÇÃO DO TIKTOK):
 - O produto deve ser retratado RIGOROSA E EXCLUSIVAMENTE com base no que está visível nas fotos de referência anexadas pelo usuário!

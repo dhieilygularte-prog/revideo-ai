@@ -1341,27 +1341,6 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2 bg-slate-950/90 p-1.5 rounded-xl border border-zinc-700/60">
-            {/* 0. 1 Cena 10S 1F (Imagem Única 9:16) */}
-            <button
-              type="button"
-              disabled={isViewOnly}
-              title="Gera uma única imagem 9:16 (sem divisão em quadros) para animar em 10s no Veo / Flow"
-              onClick={() => {
-                if (isViewOnly) return;
-                onChange((prev) => ({
-                  ...prev,
-                  sceneMode: '1_cena_10s_1f',
-                  duration: 10,
-                }));
-              }}
-              className={`py-2.5 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                currentSceneMode === '1_cena_10s_1f'
-                  ? accentBtnClass
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              1 Cena 10S 1F
-            </button>
             {/* 1. 1 Cena 10S 4F (Padrão) */}
             <button
               type="button"
@@ -1381,6 +1360,27 @@ export const Produtos2Form: React.FC<Produtos2FormProps> = ({
               }`}
             >
               1 Cena 10S 4F
+            </button>
+            {/* 2. 1 Cena 10S 1F (Imagem Única 9:16) */}
+            <button
+              type="button"
+              disabled={isViewOnly}
+              title="Gera uma única imagem 9:16 (sem divisão em quadros) para animar em 10s no Veo / Flow"
+              onClick={() => {
+                if (isViewOnly) return;
+                onChange((prev) => ({
+                  ...prev,
+                  sceneMode: '1_cena_10s_1f',
+                  duration: 10,
+                }));
+              }}
+              className={`py-2.5 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                currentSceneMode === '1_cena_10s_1f'
+                  ? accentBtnClass
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              1 Cena 10S 1F
             </button>
             {/* 2. 1 Cena 10S 6F (Intermediário 6 Frames) */}
             <button

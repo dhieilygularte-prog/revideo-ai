@@ -19,6 +19,8 @@ import {
 } from './produtos2CopyBank';
 import { splitSpeechIntoTwoScenes } from './produtos2UserSpeechExtractor';
 import {
+  NO_LOGO_PRODUCT_LOCK,
+  isNoLogoDescription,
   sanitizeAllScenesForFidelity,
   sanitizeSceneFidelityAction,
   sanitizeStoryboardPromptForFidelity,
@@ -1678,9 +1680,15 @@ export async function runProdutos2Pipeline(params: {
               ? sanitizeProductLockForVariations(rawLock, form.variations, finalProductName)
               : rawLock;
         }
-        if (
+        if (d.hasManufacturerLogo === false || (typeof d.manufacturerLogoDescription === 'string' && d.manufacturerLogoDescription.trim().length > 0 && isNoLogoDescription(d.manufacturerLogoDescription))) {
+          if (!productLock.some((item) => /PRODUTO LISO SEM LOGOMARCA/i.test(item))) {
+            productLock = [NO_LOGO_PRODUCT_LOCK, ...productLock];
+          }
+        } else if (
+          d.hasManufacturerLogo !== false &&
           typeof d.manufacturerLogoDescription === 'string' &&
-          d.manufacturerLogoDescription.trim().length > 3
+          d.manufacturerLogoDescription.trim().length > 3 &&
+          !isNoLogoDescription(d.manufacturerLogoDescription)
         ) {
           const cleanLogoDesc = stripTikTokOutsideSpeech(d.manufacturerLogoDescription.trim());
           const logoEntry = `LOGOMARCA ORIGINAL DO FABRICANTE NO PRODUTO (OBRIGATÓRIO REPRODUZIR 100% IDÊNTICA): ${cleanLogoDesc}`;

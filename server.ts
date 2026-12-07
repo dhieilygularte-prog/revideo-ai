@@ -38,9 +38,11 @@ import {
   fixCommonSlips,
 } from './src/produtos2/produtos2UserSpeechExtractor';
 import {
+  NO_LOGO_PRODUCT_LOCK,
   appendFidelityLockToVeoPrompt,
   detectProductQuantity,
   isApparelProduct,
+  isNoLogoDescription,
   isOralCareProduct,
   isPackagedProductOnly,
   sanitizeAllScenesForFidelity,
@@ -3765,10 +3767,11 @@ DURAÇÃO: ${duration}s | FAÇA ENTRE ${duration === 8 ? '130 e 160' : '190 e 23
 
 Retorne APENAS um objeto JSON válido com as chaves:
 {
-  "manufacturerLogoDescription": "string (descreva com precisão cirúrgica a logomarca, emblema, símbolo ou nome da marca impresso/estampado no próprio produto nas fotos de referência: formato, desenho, letras, cor exata e posição exata na peça, ex: 'Logomarca geométrica branca em formato de escudo hexagonal com W estilizado centralizada na parte superior do encosto preto')",
+  "hasManufacturerLogo": true,
+  "manufacturerLogoDescription": "string (SE hasManufacturerLogo for true, descreva com precisão a logomarca, emblema, bordado ou texto REAL impresso no produto nas fotos; SE o produto for LISO sem logo/bordado/texto, retorne hasManufacturerLogo: false e string vazia \"\")",
   "adaptedCopy": "string",
   "hashtags": ["#tag1", "#tag2", "#tag3", "#tag4", "#tag5 (5 hashtags em português, minúsculas e sem acentos, 100% relacionadas especificamente a este produto e à sua verdadeira categoria/função real, ex: para irrigador oral use #irrigadororal, #higienebucal, #saudebucal, #cuidadospessoais, #sorrisoperfeito — NUNCA coloque hashtags aleatórias ou de outros nichos)"],
-  "productLock": ["string (1º item obrigatoriamente a descrição exata da logomarca/marca impressa no produto e sua posição)", "string", "string", "string"],
+  "productLock": ["string (1º item: se o produto possuir logo real, descreva-a e exija fidelidade; se o produto for liso sem logo nem texto, declare que é liso e PROÍBA inventar logo ou texto)", "string", "string", "string"],
   "avatarDescription": "string",
   "scenarioDescription": "string",
   "visualMap": [
@@ -3822,12 +3825,22 @@ Retorne APENAS um objeto JSON válido com as chaves:
             const parsed = JSON.parse(completion.choices[0]?.message?.content || '{}');
             if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length >= expectedSceneCount) {
               parsed.scenes = parsed.scenes.slice(0, expectedSceneCount);
+              const existingLocks = Array.isArray(parsed.productLock) ? parsed.productLock : [];
               if (
+                parsed.hasManufacturerLogo === false ||
+                isNoLogoDescription(parsed.manufacturerLogoDescription)
+              ) {
+                parsed.hasManufacturerLogo = false;
+                parsed.manufacturerLogoDescription = '';
+                if (!existingLocks.some((l: string) => /PRODUTO LISO SEM LOGOMARCA/i.test(String(l)))) {
+                  parsed.productLock = [NO_LOGO_PRODUCT_LOCK, ...existingLocks];
+                }
+              } else if (
                 typeof parsed.manufacturerLogoDescription === 'string' &&
                 parsed.manufacturerLogoDescription.trim().length > 3
               ) {
+                parsed.hasManufacturerLogo = true;
                 const logoLockEntry = `LOGOMARCA ORIGINAL DO FABRICANTE NO PRODUTO (OBRIGATÓRIO REPRODUZIR 100% IDÊNTICA): ${parsed.manufacturerLogoDescription.trim()}`;
-                const existingLocks = Array.isArray(parsed.productLock) ? parsed.productLock : [];
                 parsed.productLock = [
                   logoLockEntry,
                   ...existingLocks.filter((l: string) => !String(l).includes(parsed.manufacturerLogoDescription.trim())),
@@ -3910,12 +3923,12 @@ async function extractManufacturerLogoSpecFromPhotos(
   }
 
   const promptLogo = `Inspecione as fotos de referência do produto "${productName}".
-O produto possui alguma logomarca, emblema, escudo, símbolo gráfico ou texto de marca do fabricante impresso/estampado/bordado nele mesmo (por exemplo: no encosto, na estrutura, na lateral, no painel ou no rótulo)?
-IMPORTANTE: Ignore qualquer marca d'água de rede social fora do produto. Olhe SOMENTE para a marca/logomarca que faz parte do próprio produto físico.
+O produto possui alguma logomarca, emblema, escudo, bordado, símbolo gráfico ou texto de marca do fabricante impresso/estampado/bordado nele mesmo (por exemplo: na frente do boné, no encosto, na estrutura, na lateral, no painel ou no rótulo)?
+IMPORTANTE: Ignore qualquer marca d'água de rede social fora do produto. Olhe SOMENTE para a marca/logomarca/texto que faz parte do próprio produto físico. Se o produto for LISO (sem nenhuma logo, bordado ou texto visível), retorne "hasManufacturerLogo": false e "logoSpec": "".
 Retorne ESTRITAMENTE um JSON:
 {
   "hasManufacturerLogo": boolean,
-  "logoSpec": "Descreva em português com máxima precisão visual o formato, desenho/símbolo/letras, cor exata e localização exata da logomarca no produto (ex: 'Grande logomarca/emblema geométrico branco em formato de escudo hexagonal com W estilizado centralizado na parte superior do encosto preto do banco')"
+  "logoSpec": "Se hasManufacturerLogo=true, descreva em português com máxima precisão visual o formato, desenho/símbolo/letras, cor exata e localização exata no produto; se hasManufacturerLogo=false, retorne string vazia \"\""
 }`;
 
   if (openAIProvider.isConfigured()) {
@@ -3944,7 +3957,11 @@ Retorne ESTRITAMENTE um JSON:
             ...(isReasoning ? { max_completion_tokens: 350 } : { max_tokens: 250, temperature: 0.1 }),
           });
           const parsed = JSON.parse(r.choices[0]?.message?.content || '{}');
-          const spec = parsed?.hasManufacturerLogo && parsed?.logoSpec ? String(parsed.logoSpec).trim() : '';
+          const rawLogoSpec = parsed?.logoSpec ? String(parsed.logoSpec).trim() : '';
+          const spec =
+            parsed?.hasManufacturerLogo && !isNoLogoDescription(rawLogoSpec)
+              ? rawLogoSpec
+              : '__NO_LOGO__';
           logoSpecCache.set(cacheKey, spec);
           return spec;
         } catch {
@@ -4036,12 +4053,18 @@ app.post('/api/produtos2-generate-storyboard', async (req, res) => {
       ? productPhotosBase64.filter(Boolean)
       : [];
 
-    // Se o prompt ainda não tiver a especificação detalhada da logomarca extraída das fotos, extraímos agora
+    // Se o prompt ainda não tiver a especificação detalhada da logomarca (ou aviso de produto liso), inspecionamos as fotos agora
     let logoEnforcementBlock = '';
-    if (photosList.length > 0 && !prompt.includes('LOGOMARCA ORIGINAL DO FABRICANTE NO PRODUTO')) {
+    if (
+      photosList.length > 0 &&
+      !prompt.includes('LOGOMARCA ORIGINAL DO FABRICANTE NO PRODUTO') &&
+      !prompt.includes('PRODUTO LISO SEM LOGOMARCA')
+    ) {
       const extractedLogo = await extractManufacturerLogoSpecFromPhotos(photosList, productName);
-      if (extractedLogo) {
-        logoEnforcementBlock = `\n\n========================\nTRAVA OBRIGATÓRIA DE LOGOMARCA DO FABRICANTE NO PRODUTO (FIDELIDADE 1:1):\nNas fotos reais anexadas, o produto possui esta logomarca original de fábrica:\n"${extractedLogo}".\nREGRA INEGOCIÁVEL: Em TODOS os quadrantes do storyboard onde essa parte do produto aparecer, você DEVE desenhar e reproduzir FIELMENTE essa exata logomarca do fabricante (mesmo símbolo/desenho, mesma cor, mesmo tamanho e mesma posição na peça). É TERMINANTEMENTE PROIBIDO apagar, remover ou deixar lisa a área onde fica a logomarca do fabricante!\n========================`;
+      if (extractedLogo === '__NO_LOGO__') {
+        logoEnforcementBlock = `\n\n========================\nPROIBIÇÃO ABSOLUTA DE INVENTAR LOGO OU TEXTO NO PRODUTO (PRODUTO LISO 100% SEM MARCA):\nAs fotos reais de referência mostram o produto TOTALMENTE LISO — SEM logomarca, SEM emblema, SEM bordado, SEM letras e SEM texto impresso!\nREGRA INEGOCIÁVEL: É TERMINANTEMENTE PROIBIDO inventar, bordar, estampar ou desenhar qualquer logo, símbolo, letra, palavra ou etiqueta fictícia em "${productName}". Mantenha a peça 100% lisa exatamente como nas fotos reais!\n========================`;
+      } else if (extractedLogo) {
+        logoEnforcementBlock = `\n\n========================\nTRAVA OBRIGATÓRIA DE LOGOMARCA DO FABRICANTE NO PRODUTO (FIDELIDADE 1:1):\nNas fotos reais anexadas, o produto possui esta logomarca original de fábrica:\n"${extractedLogo}".\nREGRA INEGOCIÁVEL: ${frameCount === 1 ? 'Na imagem gerada' : 'Em TODOS os quadrantes do storyboard'} onde essa parte do produto aparecer, você DEVE desenhar e reproduzir FIELMENTE essa exata logomarca do fabricante (mesmo símbolo/desenho, mesma cor, mesmo tamanho e mesma posição na peça). É TERMINANTEMENTE PROIBIDO apagar, remover ou deixar lisa a área onde fica a logomarca do fabricante!\n========================`;
       }
     }
 
@@ -4055,7 +4078,7 @@ app.post('/api/produtos2-generate-storyboard', async (req, res) => {
 
     const opticalClarityDirective = `\n\n========================\nDIRETRIZ CRÍTICA DE CORES VIVAS, NITIDEZ ÓPTICA E ZERO AMARELAMENTO / ZERO OPACIDADE:\n1. NITIDEZ DE CÂMERA DE SMARTPHONE MODERNO TOPO DE LINHA: Imagem nítida, sensor de alta definição e foco cristalino, retratando a cena com máxima naturalidade, vida e realismo.\n2. CORES VIVAS, VIBRANTES E ZERO AMARELAMENTO/OPACIDADE: É terminantemente proibido imagem amarelada, sépia, âmbar, opaca, sem vida, com aspecto de plástico/filme fosco por cima, névoa leitosa, véu esbranquiçado ou cores pálidas/desbotadas. A imagem deve ter cores vivas, vibrantes, ricas e fiéis, com balanço de branco limpo e contraste comercial autêntico.\n3. ILUMINAÇÃO INTEGRADA AO CENÁRIO COM CORES REALÇADAS: A iluminação e atmosfera devem se adaptar com perfeição à cena e ao cenário especificados no prompt, mantendo sempre cores vivas e cheias de vida.\n========================`;
 
-    const auditor90PlusCalibrationDirective = `\n\n========================\nCALIBRAGEM PERICIAL PREVENTIVA DOS 5 GRUPOS DO DETECTOR (META OBRIGATÓRIA: APROVAÇÃO >=90% VERDE NA PRIMEIRA TENTATIVA):\nEsta imagem será auditada pelo Fiscal Rigoroso e servirá de referência para o Auditor de Vídeo do Veo 3. Para garantir nota >=90% ${frameScopeLabel}:\n1. GRUPO 1 (IDENTIDADE E MODELO 1:1): Reproduza exatamente o mesmo modelo, silhueta, curvaturas e design exclusivo das fotos de referência anexadas.\n2. GRUPO 2 (ESTRUTURA FÍSICA COMPLETA E KITS): Preserve 100% do corpo principal, base, conexões, cabos/fios, alças, tampas, bicos, fechos, botões, articulações e todas as peças individuais de kits. Nenhuma peça pode ser omitida, simplificada ou adicionada.\n3. GRUPO 3 (PROPORÇÕES E ESCALA REAL): Mantenha espessuras, comprimentos e escala física 100% realistas em relação às mãos humanas (proibido aumentar o tamanho do produto).\n4. GRUPO 4 (CORES, TEXTURA E LOGOMARCA 1:1): Preserve o acabamento real (fosco, brilhante, metálico ou tecido), as cores exatas de cada variação e a logomarca original do fabricante com nitidez cirúrgica.\n5. GRUPO 5 E SEPARAÇÃO MÃO-PRODUTO (ANTI-MORPHING PARA O VEO 3): As mãos (sempre com 5 dedos anatômicos perfeitos) devem segurar o produto pelas laterais neutras com contorno limpo e separado, NUNCA fundindo dedos ao produto e NUNCA cobrindo a logomarca, botões principais ou bicos!\n========================`;
+    const auditor90PlusCalibrationDirective = `\n\n========================\nCALIBRAGEM PERICIAL PREVENTIVA DOS 5 GRUPOS DO DETECTOR (META OBRIGATÓRIA: APROVAÇÃO >=90% VERDE NA PRIMEIRA TENTATIVA):\nEsta imagem será auditada pelo Fiscal Rigoroso e servirá de referência para o Auditor de Vídeo do Veo 3. Para garantir nota >=90% ${frameScopeLabel}:\n1. GRUPO 1 (IDENTIDADE E MODELO 1:1): Reproduza exatamente o mesmo modelo, silhueta, curvaturas e design exclusivo das fotos de referência anexadas.\n2. GRUPO 2 (ESTRUTURA FÍSICA COMPLETA E KITS): Preserve 100% do corpo principal, base, conexões, cabos/fios, alças, tampas, bicos, fechos, botões, articulações e todas as peças individuais de kits. Nenhuma peça pode ser omitida, simplificada ou adicionada.\n3. GRUPO 3 (PROPORÇÕES E ESCALA REAL): Mantenha espessuras, comprimentos e escala física 100% realistas em relação às mãos humanas (proibido aumentar o tamanho do produto).\n4. GRUPO 4 (CORES, TEXTURA E MARCAÇÃO 1:1): Preserve o acabamento real (fosco, brilhante, metálico ou tecido), as cores exatas de cada variação e a logomarca/texto original SOMENTE se existir nas fotos (se o produto nas referências for liso, mantenha 100% liso e NUNCA invente logo nem texto!).\n5. GRUPO 5 E SEPARAÇÃO MÃO-PRODUTO (ANTI-MORPHING PARA O VEO 3): As mãos (sempre com 5 dedos anatômicos perfeitos) devem segurar o produto pelas laterais neutras com contorno limpo e separado, NUNCA fundindo dedos ao produto e NUNCA cobrindo a logomarca, botões principais ou bicos!\n========================`;
 
     const sanitizedPrompt = sanitizeStoryboardPromptForFidelity(promptStr, productName, productInfo);
     const baseWithLogo = `${sanitizedPrompt}${logoEnforcementBlock}${packagingFidelityDirective}${noBarcodeUrlDirective}${opticalClarityDirective}${auditor90PlusCalibrationDirective}`;
@@ -4220,19 +4243,23 @@ O usuário anexou fotos de referência do produto em ${activeVariations.length} 
     const auditSystemInstruction = `Você é o Fiscal Rigoroso de Fidelidade Visual de Produtos para Storyboards (TikTok Shop).
 Sua missão é inspecionar CADA QUADRANTE numerado da imagem de Storyboard gerada e comparar o produto com as FOTOS REAIS DE REFERÊNCIA.
 
-PASSO 1 — VERIFICAÇÃO DA LOGOMARCA DO FABRICANTE NAS FOTOS DE REFERÊNCIA:
-Primeiro, examine as FOTOS DE REFERÊNCIA REAIS e identifique se o produto possui LOGOMARCA, EMBLEMA, ESCUDO, SÍMBOLO ou NOME DA MARCA impresso/estampado/gravado.
-- Preencha "hasReferenceLogo": true ou false.
-- Preencha "referenceLogoDescription": descrição exata da logomarca original e em qual parte do produto ela fica.
+PASSO 1 — VERIFICAÇÃO DA LOGOMARCA / TEXTO DO FABRICANTE NAS FOTOS DE REFERÊNCIA:
+Primeiro, examine as FOTOS DE REFERÊNCIA REAIS e identifique se o produto possui LOGOMARCA, EMBLEMA, ESCUDO, BORDADO, SÍMBOLO ou TEXTO impresso/estampado/gravado.
+- Se existir logo/texto real nas referências: "hasReferenceLogo": true e preencha "referenceLogoDescription" descrevendo a logo original e sua posição.
+- Se o produto nas referências for LISO (sem nenhuma logo, bordado, símbolo ou texto visível): "hasReferenceLogo": false e "referenceLogoDescription": "".
 
 PASSO 2 — REGRAS DE OURO DA FISCALIZAÇÃO POR QUADRANTE:
 1. Se em algum quadrante aparecer SOMENTE o modelo/pessoa ou SOMENTE o cenário, SEM o produto aparecer (especialmente no Quadrante 1 Hook):
    - "productVisible": false, "logoPartVisible": false, "logoFaithful": true, "score": 100
    - "issue": "Cena X: Apenas modelo/cenário (sem produto visível — Hook/Abertura — OK)"
 2. Em TODOS os quadrantes onde o produto aparece ("productVisible": true), avalie com rigor máximo em escala INTEIRA de 0 a 100:
-   - LOGOMARCA DO FABRICANTE ("logoPartVisible" e "logoFaithful"):
-     * Se a parte específica onde fica a logo está visível e desobstruída, "logoPartVisible": true; se é close em outra parte ou coberta naturalmente pela pessoa/mão, "logoPartVisible": false e "logoFaithful": true.
-     * Quando "logoPartVisible": true e a logo foi removida, apagada, deixada lisa ou alterada: "logoFaithful": false, nota BAIXA entre 45 e 58 (< 60 VERMELHO) e explique em "issue" em português.
+   - LOGOMARCA / TEXTO DO FABRICANTE ("logoPartVisible" e "logoFaithful"):
+     * SE "hasReferenceLogo" for true:
+       - Se a parte específica onde fica a logo está visível e desobstruída, "logoPartVisible": true; se coberta naturalmente pela pessoa/mão, "logoPartVisible": false e "logoFaithful": true.
+       - Quando "logoPartVisible": true e a logo foi removida, apagada, deixada lisa ou alterada: "logoFaithful": false, nota BAIXA entre 45 e 58 (< 60 VERMELHO) e explique em "issue" em português.
+     * SE "hasReferenceLogo" for false (produto original é LISO, SEM logo e SEM texto):
+       - Se a imagem gerada manteve o produto liso sem inventar logo nem texto: "logoPartVisible": false, "logoFaithful": true.
+       - Se a imagem gerada INVENTOU ou DESENHOU qualquer logomarca, emblema, bordado ou texto fictício no produto que NÃO existe nas referências: "logoPartVisible": true, "logoFaithful": false, nota BAIXA entre 40 e 55 (< 60 VERMELHO) e escreva em "issue": "Na Cena X, o produto está diferente: foi inventada uma logomarca/texto fictício que não existe nas fotos de referência (o produto original é liso)."
    - 5 GRUPOS PERICIAIS DO DETECTOR:
      * Grupo 1 (Identidade e Modelo): Mesmo modelo e silhueta exata das fotos de referência.
      * Grupo 2 (Estrutura Física, Componentes e Kits): Corpo principal, base, conexões, cabos, alças, tampas, bicos, fechos, botões, articulações e peças de kits (sem confundir oclusão natural pelos dedos com peça ausente).
@@ -4409,19 +4436,33 @@ Retorne ESTRITAMENTE JSON válido EM PORTUGUÊS:
 
       let issue = String(found?.issue || '').trim();
       const lowerIssue = issue.toLowerCase();
-      const mentionsMissingLogo =
-        (logoPartVisible && !logoFaithful) ||
-        lowerIssue.includes('foi removid') ||
-        (logoPartVisible &&
-          (lowerIssue.includes('not visible') ||
-            lowerIssue.includes('missing') ||
-            lowerIssue.includes('sem a logo') ||
-            lowerIssue.includes('sem logo') ||
-            lowerIssue.includes('ausente') ||
-            lowerIssue.includes('não aparece')));
+      const mentionsInventedLogo =
+        (!hasReferenceLogo && logoPartVisible && !logoFaithful) ||
+        lowerIssue.includes('inventad') ||
+        lowerIssue.includes('fictíci') ||
+        lowerIssue.includes('não existe') ||
+        lowerIssue.includes('nao existe');
 
-      // Se a parte com logomarca está visível mas a logomarca do fabricante sumiu/foi removida, força nota < 60 (Vermelho)
-      if (productVisible && mentionsMissingLogo) {
+      const mentionsMissingLogo =
+        hasReferenceLogo &&
+        ((logoPartVisible && !logoFaithful) ||
+          lowerIssue.includes('foi removid') ||
+          (logoPartVisible &&
+            (lowerIssue.includes('not visible') ||
+              lowerIssue.includes('missing') ||
+              lowerIssue.includes('sem a logo') ||
+              lowerIssue.includes('sem logo') ||
+              lowerIssue.includes('ausente') ||
+              lowerIssue.includes('não aparece'))));
+
+      // Se o produto original é liso e a IA inventou logo/texto fictício, força nota < 60 (Vermelho)
+      if (productVisible && mentionsInventedLogo) {
+        rawScore = Math.min(rawScore, 52);
+        if (!issue || !lowerIssue.includes('cena')) {
+          issue = `Na Cena ${sceneNum}, o produto está diferente: foi inventada uma logomarca ou texto fictício que não existe nas fotos de referência (o produto original é liso).`;
+        }
+      } else if (productVisible && mentionsMissingLogo) {
+        // Se a parte com logomarca está visível mas a logomarca do fabricante sumiu/foi removida, força nota < 60 (Vermelho)
         rawScore = Math.min(rawScore, 54);
         if (!issue || !lowerIssue.includes('cena')) {
           const logoRefText = referenceLogoDescription
@@ -4510,7 +4551,9 @@ Retorne ESTRITAMENTE JSON válido EM PORTUGUÊS:
     const logoMandatoryNote =
       hasReferenceLogo && referenceLogoDescription
         ? `OBRIGATÓRIO REPRODUZIR A LOGOMARCA ORIGINAL DO FABRICANTE NO PRODUTO: "${referenceLogoDescription}". JAMAIS deixe a superfície lisa onde existe a logomarca nas fotos de referência!`
-        : `OBRIGATÓRIO preservar 100% idênticos a logomarca e os textos originais do fabricante impressos no próprio produto nas fotos de referência.`;
+        : hasReferenceLogo
+        ? `OBRIGATÓRIO preservar 100% idênticos a logomarca e os textos originais do fabricante impressos no próprio produto nas fotos de referência.`
+        : `PRODUTO LISO SEM LOGOMARCA E SEM TEXTO (PROIBIDO INVENTAR MARCA): As fotos de referência NÃO possuem nenhuma logomarca, bordado ou texto. REMOVA qualquer logo, emblema ou texto fictício inventado e mantenha a peça 100% lisa e limpa!`;
 
     const variationMandatoryNote =
       activeVariations.length >= 2
@@ -4519,12 +4562,16 @@ Retorne ESTRITAMENTE JSON válido EM PORTUGUÊS:
             .join(', ')}. O produto em cada quadrante deve ser 100% idêntico a uma das variações de referência anexadas, nunca com cor ou formato diferente das fotos anexadas!`
         : '';
 
+    const logoScopePhrase = hasReferenceLogo
+      ? 'reproduzindo fielmente a logomarca original do fabricante na peça'
+      : 'mantendo o produto 100% liso sem inventar logo nem texto fictício';
+
     if (problemQuadrants.length > 0) {
       const approvedNums = approvedQuadrants.map((q) => q.sceneNumber).join(', ');
       const fixesList = problemQuadrants
         .map(
           (q) =>
-            `- CORRIGIR CENA ${q.sceneNumber} (nota anterior ${q.score}%): ${q.issue}. Faça o produto "${productName}" na Cena ${q.sceneNumber} ficar 100% IDÊNTICO às fotos reais de referência (reproduzindo fielmente a logomarca original do fabricante na peça, cores das variações anexadas, formato e botões).`
+            `- CORRIGIR CENA ${q.sceneNumber} (nota anterior ${q.score}%): ${q.issue}. Faça o produto "${productName}" na Cena ${q.sceneNumber} ficar 100% IDÊNTICO às fotos reais de referência (${logoScopePhrase}, cores das variações anexadas, formato e botões).`
         )
         .join('\n');
 
@@ -4536,7 +4583,7 @@ Retorne ESTRITAMENTE JSON válido EM PORTUGUÊS:
           : '',
         `CORRIJA PRIORITARIAMENTE AS CENAS ONDE O PRODUTO FICOU DIFERENTE:`,
         fixesList,
-        `OBJETIVO OBRIGATÓRIO: Atingir mais de 90% de similaridade (Verde) em TODOS os ${quadrantCount} quadrantes nos 5 Grupos do Detector, preservando identidade do modelo, estrutura física completa (bicos, cabos, tampas, alças, botões e peças de kits), logomarca original do fabricante, cores das variações anexadas, textura real e separação anatômica limpa entre mãos e produto.`,
+        `OBJETIVO OBRIGATÓRIO: Atingir mais de 90% de similaridade (Verde) em TODOS os ${quadrantCount} quadrantes nos 5 Grupos do Detector, preservando identidade do modelo, estrutura física completa (bicos, cabos, tampas, alças, botões e peças de kits), ${hasReferenceLogo ? 'logomarca original do fabricante' : 'superfície 100% lisa sem logos ou textos inventados'}, cores das variações anexadas, textura real e separação anatômica limpa entre mãos e produto.`,
       ]
         .filter(Boolean)
         .join('\n');
@@ -4544,7 +4591,7 @@ Retorne ESTRITAMENTE JSON válido EM PORTUGUÊS:
       correctionPrompt = [
         logoMandatoryNote,
         variationMandatoryNote,
-        `Mantenha mais de 90% de similaridade em todos os ${quadrantCount} quadrantes nos 5 Grupos do Detector, preservando logomarca do fabricante, estrutura completa (bicos, cabos, tampas, botões e peças de kits), cores das variações anexadas e separação limpa entre mãos e produto 100% idênticos às fotos de referência.`,
+        `Mantenha mais de 90% de similaridade em todos os ${quadrantCount} quadrantes nos 5 Grupos do Detector, preservando ${hasReferenceLogo ? 'logomarca do fabricante' : 'superfície 100% lisa sem logos ou textos inventados'}, estrutura completa (bicos, cabos, tampas, botões e peças de kits), cores das variações anexadas e separação limpa entre mãos e produto 100% idênticos às fotos de referência.`,
       ]
         .filter(Boolean)
         .join(' ');

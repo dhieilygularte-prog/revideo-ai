@@ -14,8 +14,8 @@ Never show a different product quantity on screen than what the listing or refer
 - If the ad/reference is for a kit of N units (e.g., a kit of 4 diaper packs, combo of 3 t-shirts, pack of 2 bottles), NEVER show N-1, N+1, or any quantity other than EXACTLY N units in any frame.
 - 100% strict numerical fidelity to the advertised unit/pack count across every single frame.
 
-2. EXACT BRAND, MANUFACTURER NAME, MODEL NAME & LOGO:
-The brand logo, manufacturer name, model designation, and typography printed, stamped, or embossed on the physical product MUST be 100% identical in spelling, font typography, color, size, and position to the reference images. Never distort, omit, blur, or invent generic names or alternate markings.
+2. EXACT BRAND, MANUFACTURER NAME, MODEL NAME & LOGO (OR STRICT PLAIN/NO-LOGO FIDELITY):
+If a brand logo, manufacturer name, embroidery, or typography is printed, stamped, or embossed on the physical reference product, it MUST be reproduced 100% identically in spelling, font typography, color, size, and exact position. Conversely, if the reference product is plain/unbranded with NO visible logo, emblem, embroidery, or text (e.g., a plain blank cap, plain shirt, or unmarked item), keep the surface 100% PLAIN and NEVER invent, hallucinate, embroider, or add any fictional logo, badge, symbol, or text!
 
 3. ACCURATE PHYSICAL SIZE & REALISTIC SCALE (NO EXAGGERATION):
 The product must NEVER appear larger, disproportionate, or physically exaggerated compared to the reference photos and real life. Proportions relative to human hands, arms, body, countertops, and nearby items must be strictly realistic and proportionate. Do not artificially enlarge, stretch, or inflate the product's visual size.
@@ -57,6 +57,18 @@ Every single frame must preserve 100% of the consolidated reference sheet across
 11. STRICT NO-BAGS RULE (TIKTOK SHOP ZERO-TOLERANCE COMPLIANCE):
 Unless the advertised product itself is a bag (handbag, purse, tote bag, shoulder bag, backpack, clutch, crossbody bag), it is STRICTLY FORBIDDEN for the model or creator to wear, hold, or carry any bag, purse, backpack, or accessory bag in the video or image. A bag is ONLY permitted on screen if the product being sold is a bag. Never add a bag to the outfit or hands of the model when selling clothing, cosmetics, electronics, shoes, or any non-bag product.`;
 
+export const NO_LOGO_PRODUCT_LOCK =
+  'PRODUTO LISO SEM LOGOMARCA E SEM TEXTO (FIDELIDADE 1:1): As fotos de referência mostram o produto totalmente liso, sem logomarca, sem emblema, sem bordado e sem texto; é TERMINANTEMENTE PROIBIDO inventar ou desenhar qualquer logo, símbolo, bordado ou texto fictício!';
+
+export function isNoLogoDescription(desc?: string | null): boolean {
+  const clean = (desc || '').trim();
+  if (!clean) return true;
+  if (/^(?:liso|vazio|ausente|nenhum[ao]?|n\/a|none)$/i.test(clean)) return true;
+  return /\b(?:nenhum[ao]?\s+(?:logo|logomarca|marca|emblema|texto|bordado)|sem\s+(?:logo|logomarca|marca|emblema|texto|estampa|bordado)|n[aã]o\s+(?:possui|tem|h[aá]|cont[eé]m|apresenta)|totalmente\s+lis[ao]|lis[ao]\s+sem|no\s+logo)\b/i.test(
+    clean
+  );
+}
+
 /**
  * Anexa a trava global de fidelidade visual aos prompts de video do Veo 3 / Vell / OmniFlash
  * se o bloco ainda nao estiver presente.
@@ -77,7 +89,7 @@ export function buildProductFidelityDirectives(_productInfo?: string): string {
 ========================
 7 REGRAS MANDATÓRIAS DE FIDELIDADE VISUAL AO PRODUTO (TIKTOK SHOP ZERO-PUNIÇÃO):
 1. TRAVA ESTRITA DE QUANTIDADE DE PRODUTO: Nunca colocar quantidade diferente do produto no vídeo! Se o anúncio é de 1 celular, 1 perfume ou 1 relógio, NUNCA pode aparecer 2 celulares/perfumes/relógios na tela em nenhum frame. Se o anúncio é kit de 4 pacotes de fraldas, NUNCA pode aparecer 3 ou 5 pacotes na mesma tela em nenhum frame: devem aparecer SEMPRE e RIGOROSAMENTE a quantidade exata (ex.: exatamente 4 pacotes). 100% de fidelidade numérica à quantidade anunciada em todos os quadros!
-2. LOGOMARCA, NOME DO FABRICANTE E DO PRODUTO 100% IDÊNTICOS: A logomarca, o nome do fabricante e o nome do produto impressos ou gravados no produto físico DEVEM ser sempre idênticos ao que está nas imagens de referência (mesma grafia, tipografia, cor, proporção e posição exata na peça). NUNCA distorcer, inventar ou remover.
+2. LOGOMARCA E TEXTOS NO PRODUTO (SE HOUVER) OU PRODUTO 100% LISO: Se as fotos de referência mostrarem logomarca, bordado, emblema ou texto impresso/gravado no produto físico, eles DEVEM ser reproduzidos 100% idênticos (mesma grafia, tipografia, cor, proporção e posição exata na peça). PORÉM, SE o produto nas fotos de referência for LISO e NÃO tiver nenhuma logomarca, bordado ou texto, mantenha-o 100% LISO e LIMPO — é TERMINANTEMENTE PROIBIDO inventar, bordar, estampar ou adicionar qualquer logo, símbolo ou texto fictício!
 3. PRODUTOS DE USO ORAL SEM "ANTES E DEPOIS" E SEM CLAREAMENTO DE DENTES: Para produtos de uso oral (escova de dentes, irrigador oral, enxaguante bucal, etc.), é EXPRESSAMENTE PROIBIDO mostrar "antes e depois" de clareamento de dentes ou dar a entender que houve clareamento dental. Fazer o vídeo SEM mostrar dentes em close de branqueamento (demonstrar o aparelho na mão, o jato d'água na pia/copo, botões e bicos, com expressão facial espontânea e acolhedora sem focar em dentes clareados).
 4. ROUPAS E VESTUÁRIO 100% FIÉIS: Quando o produto for roupas ou vestuário, a peça precisa ser 100% fiel às fotos de referência no tocante a botões (quantidade, formato, cor), costuras, pespontos, cores, detalhes, caimento e padrão visual. NUNCA inventar botões ou costuras diferentes das fotos.
 5. TAMANHO REAL — PROIBIDO APARENTAR SER MAIOR: O produto NÃO pode aparentar ser maior do que o produto mostrado nas fotos de referência. Manter escala física 100% realista e proporcional às mãos, ao corpo do apresentador e ao cenário.
