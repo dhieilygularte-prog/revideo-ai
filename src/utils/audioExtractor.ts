@@ -27,8 +27,8 @@ export async function extractAudioFromVideoFile(
       return { hasAudio: false };
     }
 
-    // Target: Mono, 16kHz sample rate (optimal for OpenAI Transcribe)
-    const targetSampleRate = 16000;
+    // Target: Mono, 12kHz sample rate (clear voice intelligibility, 25% smaller WAV payload for Vercel 4.5MB limit)
+    const targetSampleRate = 12000;
     const targetLength = Math.floor(duration * targetSampleRate);
     const offlineCtx = new OfflineAudioContext(1, targetLength, targetSampleRate);
 

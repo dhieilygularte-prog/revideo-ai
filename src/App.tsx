@@ -29,6 +29,42 @@ import { AnaMariaFormState, AnaMariaResultState, AnaMariaTheme } from './anamari
 import { CalcadosFormState, CalcadosResultState } from './calcados/types';
 import { AIProfile } from './config/aiProfiles';
 import type { ExtraModeHistoryRecord, UnifiedHistoryEntry } from './utils/unifiedHistory';
+import { buildAnalyzeVideoPayload, compressCloneImageForApi } from './utils/clonePayloadBuilder';
+
+async function parseApiJsonSafe(res: Response): Promise<any> {
+  const rawText = await res.text();
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    const cleanSnippet = rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+    throw new Error(`Erro do servidor (${res.status}): ${cleanSnippet}`);
+  }
+}
+
+async function prepareCloneImageRefs(
+  varPhotos: string[],
+  isRear: boolean,
+  modelPhotoUrl?: string
+): Promise<{
+  safePrimaryPhoto: string;
+  safeVarPhotos: string[];
+  safeModelPhoto?: string;
+}> {
+  const safeVarPhotos = await Promise.all(
+    varPhotos.slice(0, 4).map((p) => compressCloneImageForApi(p, 1024, 0.84))
+  );
+  const safePrimaryPhoto = isRear && safeVarPhotos.length > 1
+    ? safeVarPhotos[1]
+    : (safeVarPhotos[0] || '');
+  const safeModelPhoto = modelPhotoUrl
+    ? await compressCloneImageForApi(modelPhotoUrl, 1024, 0.84)
+    : undefined;
+  return {
+    safePrimaryPhoto,
+    safeVarPhotos: safeVarPhotos.length > 0 ? safeVarPhotos : (safePrimaryPhoto ? [safePrimaryPhoto] : []),
+    safeModelPhoto,
+  };
+}
 
 const VideoInputCard = lazy(() =>
   import('./components/VideoInputCard').then((m) => ({ default: m.VideoInputCard }))
@@ -423,23 +459,34 @@ export default function App() {
     if (!files || files.length === 0) return;
 
     const fileList = Array.from(files);
-    let loadedCount = 0;
-    const newPhotos: string[] = [];
-
-    fileList.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        if (e.target?.result) {
-          newPhotos.push(e.target.result as string);
-        }
-        loadedCount++;
-        if (loadedCount === fileList.length) {
-          setVariations((prev) =>
-            prev.map((v) => (v.id === id ? { ...v, photos: [...v.photos, ...newPhotos] } : v))
-          );
-        }
-      };
-      reader.readAsDataURL(file);
+    Promise.all(
+      fileList.map(
+        (file) =>
+          new Promise<string | null>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+              const raw = e.target?.result as string | undefined;
+              if (!raw) {
+                resolve(null);
+                return;
+              }
+              try {
+                const compressed = await compressCloneImageForApi(raw, 1200, 0.86);
+                resolve(compressed);
+              } catch {
+                resolve(raw);
+              }
+            };
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+          })
+      )
+    ).then((loaded) => {
+      const validPhotos = loaded.filter((p): p is string => Boolean(p));
+      if (validPhotos.length === 0) return;
+      setVariations((prev) =>
+        prev.map((v) => (v.id === id ? { ...v, photos: [...v.photos, ...validPhotos] } : v))
+      );
     });
   };
 
@@ -473,34 +520,32 @@ export default function App() {
     setStatusMessage('Analisando vídeo com IA e transcrevendo falas...');
 
     try {
-      // Step 1: Send video keyframes + audio + variations + additionalInstructions + modelPhoto + productInfo to backend
+      // Step 1: Compress keyframes/audio/photos within Vercel 4.5MB limit before sending to backend
+      setStatusMessage('Preparando e comprimindo mídia para análise...');
+      const analyzePayload = await buildAnalyzeVideoPayload({
+        durationSeconds: videoData.duration,
+        frames: videoData.extractedFrames,
+        additionalInstructions,
+        productInfo,
+        modelPhotoUrl,
+        veoModelMode,
+        variations: variations.map((v, i) => ({
+          id: v.id,
+          name: v.name || `Variação ${i + 1}`,
+          photos: v.photos,
+        })),
+        audioBase64: videoData.audioBase64,
+        aiProfile,
+      });
+
+      setStatusMessage('Analisando estrutura, áudio e cenas do vídeo...');
       const analyzeRes = await fetch('/api/analyze-video', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          durationSeconds: videoData.duration,
-          frames: videoData.extractedFrames,
-          additionalInstructions,
-          productInfo,
-          modelPhotoUrl,
-          veoModelMode,
-          variations: variations.map((v, i) => ({
-            id: v.id,
-            name: v.name || `Variação ${i + 1}`,
-            photos: v.photos.slice(0, 6),
-          })),
-          audioBase64: videoData.audioBase64,
-          aiProfile,
-        }),
+        body: JSON.stringify(analyzePayload),
       });
 
-      const analyzeText = await analyzeRes.text();
-      let analyzeJson: any;
-      try {
-        analyzeJson = JSON.parse(analyzeText);
-      } catch {
-        throw new Error(`Erro do servidor (${analyzeRes.status}): ${analyzeText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)}`);
-      }
+      const analyzeJson = await parseApiJsonSafe(analyzeRes);
 
       if (!analyzeRes.ok || !analyzeJson.success || !analyzeJson.data) {
         throw new Error(analyzeJson?.error || 'Falha na análise do vídeo.');
@@ -576,10 +621,13 @@ export default function App() {
           const targetAngle = imgItem.targetAngle || 'front';
           const angleRole = imgItem.role || `Imagem ${imgItem.frameNumber}: ${variationName} (${targetAngle})`;
 
-          // 3. Seleção inteligente da foto de referência:
-          // Se o storyboard pedir costas/rear e a variação tiver foto secundária (costas), prioriza-a.
+          // 3. Seleção inteligente + compressão segura das fotos de referência:
           const isRear = targetAngle === 'rear' || targetAngle.includes('costas') || targetAngle.includes('back');
-          const primaryPhoto = isRear && varPhotos.length > 1 ? varPhotos[1] : (varPhotos[0] || '');
+          const { safePrimaryPhoto, safeVarPhotos, safeModelPhoto } = await prepareCloneImageRefs(
+            varPhotos,
+            isRear,
+            modelPhotoUrl || undefined
+          );
 
           // 4. Cenário e Ação derivados DIRETAMENTE do storyboard do vídeo de referência
           const imageLocation = imgItem.location || scene.environmentDescription || structuredResult.environmentDescription || 'cenário comercial';
@@ -607,9 +655,9 @@ export default function App() {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 prompt: specificPrompt,
-                productPhotoBase64: primaryPhoto,
-                productPhotosBase64: varPhotos.length > 0 ? varPhotos : [primaryPhoto],
-                modelReferenceBase64: modelPhotoUrl || undefined,
+                productPhotoBase64: safePrimaryPhoto,
+                productPhotosBase64: safeVarPhotos,
+                modelReferenceBase64: safeModelPhoto,
                 hasUserProvidedModel: Boolean(modelPhotoUrl),
                 variationName,
                 productType: structuredResult.productType || 'produto comercial',
@@ -622,7 +670,7 @@ export default function App() {
               }),
             });
 
-            const imgJson = await imgRes.json();
+            const imgJson = await parseApiJsonSafe(imgRes);
             if (!imgJson.success || !imgJson.imageUrl) {
               throw new Error(imgJson.error || 'Falha na geração de imagem com a IA.');
             }
@@ -636,18 +684,19 @@ export default function App() {
           let auditData: any = null;
           try {
             setStatusMessage(`Fiscalizando fidelidade da imagem ${generatedSoFar}...`);
+            const safeGeneratedForAudit = await compressCloneImageForApi(finalImageUrl, 1024, 0.84);
             const auditRes = await fetch('/api/audit-image-fidelity', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                generatedImageBase64: finalImageUrl,
-                referencePhotos: varPhotos.length > 0 ? varPhotos : [primaryPhoto],
+                generatedImageBase64: safeGeneratedForAudit,
+                referencePhotos: safeVarPhotos,
                 variationName,
                 role: angleRole,
                 aiProfile,
               }),
             });
-            const auditJson = await auditRes.json();
+            const auditJson = await parseApiJsonSafe(auditRes);
             if (auditJson.success && auditJson.audit) {
               auditData = auditJson.audit;
             }
@@ -669,9 +718,9 @@ export default function App() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   prompt: specificPrompt,
-                  productPhotoBase64: primaryPhoto,
-                  productPhotosBase64: varPhotos.length > 0 ? varPhotos : [primaryPhoto],
-                  modelReferenceBase64: modelPhotoUrl || undefined,
+                  productPhotoBase64: safePrimaryPhoto,
+                  productPhotosBase64: safeVarPhotos,
+                  modelReferenceBase64: safeModelPhoto,
                   hasUserProvidedModel: Boolean(modelPhotoUrl),
                   variationName,
                   productType: structuredResult.productType || 'produto comercial',
@@ -684,22 +733,23 @@ export default function App() {
                   isCloneMode: true,
                 }),
               });
-              const retryJson = await retryRes.json();
+              const retryJson = await parseApiJsonSafe(retryRes);
               if (retryJson.success && retryJson.imageUrl) {
                 finalImageUrl = retryJson.imageUrl;
                 newImagesCostBRL += retryJson.costBRL || 0.08;
+                const safeRetryGenerated = await compressCloneImageForApi(finalImageUrl, 1024, 0.84);
                 const reAuditRes = await fetch('/api/audit-image-fidelity', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
-                    generatedImageBase64: finalImageUrl,
-                    referencePhotos: varPhotos.length > 0 ? varPhotos : [primaryPhoto],
+                    generatedImageBase64: safeRetryGenerated,
+                    referencePhotos: safeVarPhotos,
                     variationName,
                     role: angleRole,
                     aiProfile,
                   }),
                 });
-                const reAuditJson = await reAuditRes.json();
+                const reAuditJson = await parseApiJsonSafe(reAuditRes);
                 if (reAuditJson.success && reAuditJson.audit) {
                   auditData = {
                     ...reAuditJson.audit,
@@ -962,10 +1012,14 @@ export default function App() {
     const variationName = targetVar?.name || targetImage.variationName || `Variação ${slot}`;
     const varPhotos = (targetVar?.photos && targetVar.photos.length > 0) ? targetVar.photos : [];
 
-    // 2. Mantém o ângulo e papel definidos pelo storyboard
+    // 2. Mantém o ângulo e papel definidos pelo storyboard + comprime referências
     const targetAngle = targetImage.targetAngle || 'front';
     const isRear = targetAngle === 'rear' || targetAngle.includes('costas') || targetAngle.includes('back');
-    const primaryPhoto = isRear && varPhotos.length > 1 ? varPhotos[1] : (varPhotos[0] || '');
+    const { safePrimaryPhoto, safeVarPhotos, safeModelPhoto } = await prepareCloneImageRefs(
+      varPhotos,
+      isRear,
+      modelPhotoUrl || undefined
+    );
     const angleRole = targetImage.role || `Imagem ${slot}: ${variationName} (${targetAngle})`;
 
     // 3. Cenário e Ação derivados do storyboard do vídeo de referência
@@ -996,9 +1050,9 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt: specificPrompt,
-          productPhotoBase64: primaryPhoto,
-          productPhotosBase64: varPhotos.length > 0 ? varPhotos : [primaryPhoto],
-          modelReferenceBase64: modelPhotoUrl || undefined,
+          productPhotoBase64: safePrimaryPhoto,
+          productPhotosBase64: safeVarPhotos,
+          modelReferenceBase64: safeModelPhoto,
           hasUserProvidedModel: Boolean(modelPhotoUrl),
           variationName,
           productType: analysisResult.productType || 'produto comercial',
@@ -1012,7 +1066,7 @@ export default function App() {
         }),
       });
 
-      const data = await res.json();
+      const data = await parseApiJsonSafe(res);
       if (!data.success || !data.imageUrl) {
         throw new Error(data.error || 'Falha ao regenerar imagem.');
       }
@@ -1020,18 +1074,19 @@ export default function App() {
 
       // Re-audit the newly generated image + Auto-Retry if not Green
       try {
+        const safeGeneratedForAudit = await compressCloneImageForApi(newUrl, 1024, 0.84);
         const auditRes = await fetch('/api/audit-image-fidelity', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            generatedImageBase64: newUrl,
-            referencePhotos: varPhotos.length > 0 ? varPhotos : [primaryPhoto],
+            generatedImageBase64: safeGeneratedForAudit,
+            referencePhotos: safeVarPhotos,
             variationName,
             role: angleRole,
             aiProfile,
           }),
         });
-        const auditJson = await auditRes.json();
+        const auditJson = await parseApiJsonSafe(auditRes);
         if (auditJson.success && auditJson.audit) {
           newAudit = {
             ...auditJson.audit,
@@ -1051,9 +1106,9 @@ export default function App() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               prompt: specificPrompt,
-              productPhotoBase64: primaryPhoto,
-              productPhotosBase64: varPhotos.length > 0 ? varPhotos : [primaryPhoto],
-              modelReferenceBase64: modelPhotoUrl || undefined,
+              productPhotoBase64: safePrimaryPhoto,
+              productPhotosBase64: safeVarPhotos,
+              modelReferenceBase64: safeModelPhoto,
               hasUserProvidedModel: Boolean(modelPhotoUrl),
               variationName,
               productType: analysisResult.productType || 'produto comercial',
@@ -1066,21 +1121,22 @@ export default function App() {
               isCloneMode: true,
             }),
           });
-          const retryData = await retryRes.json();
+          const retryData = await parseApiJsonSafe(retryRes);
           if (retryData.success && retryData.imageUrl) {
             newUrl = retryData.imageUrl;
+            const safeRetryGenerated = await compressCloneImageForApi(newUrl, 1024, 0.84);
             const reAuditRes = await fetch('/api/audit-image-fidelity', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                generatedImageBase64: newUrl,
-                referencePhotos: varPhotos.length > 0 ? varPhotos : [primaryPhoto],
+                generatedImageBase64: safeRetryGenerated,
+                referencePhotos: safeVarPhotos,
                 variationName,
                 role: angleRole,
                 aiProfile,
               }),
             });
-            const reAuditJson = await reAuditRes.json();
+            const reAuditJson = await parseApiJsonSafe(reAuditRes);
             if (reAuditJson.success && reAuditJson.audit) {
               newAudit = {
                 ...reAuditJson.audit,

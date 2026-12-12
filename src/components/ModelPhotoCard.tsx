@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { User, Upload, CheckCircle2, Sparkles } from 'lucide-react';
+import { compressImageForFastTransfer } from '../anamaria/anaMariaPipeline';
 
 interface ModelPhotoCardProps {
   modelPhotoUrl: string | null;
@@ -14,16 +15,21 @@ export const ModelPhotoCard: React.FC<ModelPhotoCardProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const readAndCompressModelFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const raw = event.target?.result as string | undefined;
+      if (!raw) return;
+      const compressed = await compressImageForFastTransfer(raw, 1200, 0.86, raw.length > 250_000);
+      onPhotoSelected(compressed);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          onPhotoSelected(event.target.result as string);
-        }
-      };
-      reader.readAsDataURL(file);
+      readAndCompressModelFile(file);
     }
   };
 
@@ -107,11 +113,7 @@ export const ModelPhotoCard: React.FC<ModelPhotoCardProps> = ({
             e.preventDefault();
             const file = e.dataTransfer.files?.[0];
             if (file) {
-              const reader = new FileReader();
-              reader.onload = (event) => {
-                if (event.target?.result) onPhotoSelected(event.target.result as string);
-              };
-              reader.readAsDataURL(file);
+              readAndCompressModelFile(file);
             }
           }}
           className="border-2 border-dashed border-zinc-800 hover:border-pink-500/50 hover:bg-pink-500/5 rounded-xl p-5 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 group"

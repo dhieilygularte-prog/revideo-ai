@@ -46,10 +46,10 @@ export async function extractVideoFrames(
         return;
       }
 
-      // Calculate scaled dimensions (max 768px on longest side)
-      let w = video.videoWidth || 720;
-      let h = video.videoHeight || 1280;
-      const maxSide = 768;
+      // Calculate scaled dimensions (max 512px on longest side — aligned with OpenAI detail: 'low' 512px)
+      let w = video.videoWidth || 512;
+      let h = video.videoHeight || 910;
+      const maxSide = 512;
       if (w > maxSide || h > maxSide) {
         if (w > h) {
           h = Math.round((h * maxSide) / w);
@@ -105,7 +105,7 @@ export async function extractVideoFrames(
               }
             }
 
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.74);
             res({
               time: Number(time.toFixed(1)),
               dataUrl,
